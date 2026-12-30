@@ -1,0 +1,470 @@
+[
+  {
+    "id": "veg-pulao",
+    "name": "Veg Pulao",
+    "title": "Vegetable Pulao",
+    "category": "Lunch",
+    "cuisine": "North Indian",
+    "time": 35,
+    "difficulty": "Easy",
+    "calories": 420,
+    "protein": 9,
+    "carbs": 68,
+    "fat": 12,
+    "fiber": 5,
+    "servings": 4,
+    "diets": [
+      "Vegetarian",
+      "Gluten-free"
+    ],
+    "rating": 4.7,
+    "reviewCount": 128,
+    "ingredients": [
+      {
+        "name": "Basmati rice",
+        "qty": 2,
+        "unit": "cups",
+        "group": "Grains & Pulses"
+      },
+      {
+        "name": "Mixed vegetables",
+        "qty": 300,
+        "unit": "g",
+        "group": "Vegetables"
+      },
+      {
+        "name": "Onion",
+        "qty": 1,
+        "unit": "",
+        "group": "Vegetables"
+      },
+      {
+        "name": "Ghee",
+        "qty": 2,
+        "unit": "tbsp",
+        "group": "Dairy & Others"
+      }
+    ],
+    "steps": [
+      "Rinse and soak rice for 15 minutes.",
+      "Sauté whole spices and onion until golden.",
+      "Add vegetables, rice and water.",
+      "Cover and cook on low for 15 minutes."
+    ],
+    "reviews": [
+      {
+        "name": "Anita",
+        "rating": 5,
+        "text": "Quick and full of flavour."
+      },
+      {
+        "name": "Rahul",
+        "rating": 4,
+        "text": "Added extra peas, worked well."
+      }
+    ]
+  },
+  {
+    "id": "tomato-rasam",
+    "name": "Tomato Rasam",
+    "category": "Lunch",
+    "cuisine": "South Indian",
+    "time": 25,
+    "difficulty": "Easy",
+    "calories": 180,
+    "protein": 5,
+    "carbs": 20,
+    "fat": 6,
+    "fiber": 4,
+    "servings": 4,
+    "diets": [
+      "Vegetarian",
+      "Vegan",
+      "Gluten-free",
+      "Dairy-free"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Tomato",
+        "qty": 4,
+        "unit": "",
+        "group": "Vegetables"
+      },
+      {
+        "name": "Toor dal",
+        "qty": 100,
+        "unit": "g",
+        "group": "Grains & Pulses"
+      },
+      {
+        "name": "Tamarind",
+        "qty": 1,
+        "unit": "tbsp",
+        "group": "Dairy & Others"
+      }
+    ],
+    "steps": [
+      "Cook tomatoes and dal until soft.",
+      "Add tamarind, water and spices.",
+      "Simmer gently and serve warm."
+    ]
+  },
+  {
+    "id": "paneer-bowl",
+    "name": "Paneer Bowl",
+    "category": "Dinner",
+    "cuisine": "North Indian",
+    "time": 30,
+    "difficulty": "Medium",
+    "calories": 510,
+    "protein": 23,
+    "carbs": 44,
+    "fat": 25,
+    "fiber": 7,
+    "servings": 2,
+    "diets": [
+      "Vegetarian",
+      "Gluten-free"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Paneer",
+        "qty": 200,
+        "unit": "g",
+        "group": "Dairy & Others"
+      },
+      {
+        "name": "Rice",
+        "qty": 1,
+        "unit": "cup",
+        "group": "Grains & Pulses"
+      },
+      {
+        "name": "Tomato",
+        "qty": 2,
+        "unit": "",
+        "group": "Vegetables"
+      }
+    ],
+    "steps": [
+      "Cook the rice.",
+      "Sauté cubed paneer with spices.",
+      "Combine with rice and vegetables."
+    ]
+  },
+  {
+    "id": "masala-dosa",
+    "name": "Masala Dosa",
+    "category": "Breakfast",
+    "cuisine": "South Indian",
+    "time": 40,
+    "difficulty": "Medium",
+    "calories": 350,
+    "protein": 8,
+    "carbs": 52,
+    "fat": 12,
+    "fiber": 4,
+    "servings": 4,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Dosa batter",
+        "qty": 500,
+        "unit": "g",
+        "group": "Grains & Pulses"
+      },
+      {
+        "name": "Potatoes",
+        "qty": 300,
+        "unit": "g",
+        "group": "Vegetables"
+      }
+    ],
+    "steps": [
+      "Prepare potato filling.",
+      "Spread batter on a hot pan.",
+      "Cook until crisp and fold around filling."
+    ]
+  },
+  {
+    "id": "fruit-custard",
+    "name": "Fruit Custard",
+    "category": "Desserts",
+    "cuisine": "Indian",
+    "time": 20,
+    "difficulty": "Easy",
+    "calories": 220,
+    "protein": 6,
+    "carbs": 34,
+    "fat": 6,
+    "fiber": 3,
+    "servings": 4,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Mixed fruit",
+        "qty": 300,
+        "unit": "g",
+        "group": "Vegetables"
+      },
+      {
+        "name": "Milk",
+        "qty": 500,
+        "unit": "ml",
+        "group": "Dairy & Others"
+      }
+    ],
+    "steps": [
+      "Prepare custard according to packet directions.",
+      "Cool, then stir in chopped fruit."
+    ]
+  },
+  {
+    "id": "poha",
+    "name": "Poha",
+    "category": "Breakfast",
+    "cuisine": "Indian",
+    "time": 30,
+    "difficulty": "Easy",
+    "calories": null,
+    "servings": 1,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Poha",
+        "qty": 100,
+        "unit": "g",
+        "group": "Grains & Pulses"
+      }
+    ],
+    "steps": [],
+    "planOnly": true
+  },
+  {
+    "id": "idli",
+    "name": "Idli",
+    "category": "Breakfast",
+    "cuisine": "Indian",
+    "time": 30,
+    "difficulty": "Easy",
+    "calories": null,
+    "servings": 1,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Idli batter",
+        "qty": 200,
+        "unit": "g",
+        "group": "Grains & Pulses"
+      }
+    ],
+    "steps": [],
+    "planOnly": true
+  },
+  {
+    "id": "oats",
+    "name": "Oats",
+    "category": "Breakfast",
+    "cuisine": "Indian",
+    "time": 30,
+    "difficulty": "Easy",
+    "calories": null,
+    "servings": 1,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Oats",
+        "qty": 50,
+        "unit": "g",
+        "group": "Grains & Pulses"
+      }
+    ],
+    "steps": [],
+    "planOnly": true
+  },
+  {
+    "id": "upma",
+    "name": "Upma",
+    "category": "Breakfast",
+    "cuisine": "Indian",
+    "time": 30,
+    "difficulty": "Easy",
+    "calories": null,
+    "servings": 1,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Semolina",
+        "qty": 100,
+        "unit": "g",
+        "group": "Grains & Pulses"
+      }
+    ],
+    "steps": [],
+    "planOnly": true
+  },
+  {
+    "id": "dal-rice",
+    "name": "Dal Rice",
+    "category": "Lunch",
+    "cuisine": "Indian",
+    "time": 30,
+    "difficulty": "Easy",
+    "calories": null,
+    "servings": 1,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Toor dal",
+        "qty": 100,
+        "unit": "g",
+        "group": "Grains & Pulses"
+      }
+    ],
+    "steps": [],
+    "planOnly": true
+  },
+  {
+    "id": "curd-rice",
+    "name": "Curd Rice",
+    "category": "Lunch",
+    "cuisine": "Indian",
+    "time": 30,
+    "difficulty": "Easy",
+    "calories": null,
+    "servings": 1,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Curd",
+        "qty": 200,
+        "unit": "ml",
+        "group": "Dairy & Others"
+      }
+    ],
+    "steps": [],
+    "planOnly": true
+  },
+  {
+    "id": "fruit",
+    "name": "Fruit",
+    "category": "Snacks",
+    "cuisine": "Indian",
+    "time": 30,
+    "difficulty": "Easy",
+    "calories": null,
+    "servings": 1,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Mixed fruit",
+        "qty": 200,
+        "unit": "g",
+        "group": "Vegetables"
+      }
+    ],
+    "steps": [],
+    "planOnly": true
+  },
+  {
+    "id": "sprouts",
+    "name": "Sprouts",
+    "category": "Snacks",
+    "cuisine": "Indian",
+    "time": 30,
+    "difficulty": "Easy",
+    "calories": null,
+    "servings": 1,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Sprouts",
+        "qty": 100,
+        "unit": "g",
+        "group": "Grains & Pulses"
+      }
+    ],
+    "steps": [],
+    "planOnly": true
+  },
+  {
+    "id": "roti-sabzi",
+    "name": "Roti Sabzi",
+    "category": "Dinner",
+    "cuisine": "Indian",
+    "time": 30,
+    "difficulty": "Easy",
+    "calories": null,
+    "servings": 1,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Mixed vegetables",
+        "qty": 200,
+        "unit": "g",
+        "group": "Vegetables"
+      }
+    ],
+    "steps": [],
+    "planOnly": true
+  },
+  {
+    "id": "soup",
+    "name": "Soup",
+    "category": "Dinner",
+    "cuisine": "Indian",
+    "time": 30,
+    "difficulty": "Easy",
+    "calories": null,
+    "servings": 1,
+    "diets": [
+      "Vegetarian"
+    ],
+    "rating": 4.7,
+    "ingredients": [
+      {
+        "name": "Carrots",
+        "qty": 100,
+        "unit": "g",
+        "group": "Vegetables"
+      }
+    ],
+    "steps": [],
+    "planOnly": true
+  }
+]

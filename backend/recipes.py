@@ -1,17 +1,27 @@
 import re
-from schemas import Review
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from database import db
-from schemas import Recipe
+from schemas import Recipe, Review
 from uuid import uuid4
+from firebase_auth import verify_user
 
-router = APIRouter(prefix="/recipes", tags=["Recipes"])
+
+router = APIRouter(
+    prefix="/recipes",
+    tags=["Recipes"],
+    dependencies=[Depends(verify_user)]
+)
 
 
 # Create recipe
 @router.post("/", status_code=201)
-def create_recipe(recipe: Recipe):
+def create_recipe(
+    recipe: Recipe,
+    user: dict = Depends(verify_user)
+):
     data = recipe.model_dump()
+
+    data["owner_id"] = user["uid"]
     data["id"] = str(uuid4())
     data["rating"] = 0
     data["reviews"] = []
@@ -107,7 +117,13 @@ def get_recipe(recipe_id: str):
 
 # Update recipe
 @router.put("/{recipe_id}")
-def update_recipe(recipe_id: str, recipe: Recipe):
+def update_recipe(
+    recipe_id: str,
+    recipe: Recipe,
+    user: dict = Depends(verify_user)
+):
+    check_recipe_owner(recipe_id, user)
+
     result = db.recipes.update_one(
         {"id": recipe_id},
         {"$set": recipe.model_dump()}
@@ -124,7 +140,12 @@ def update_recipe(recipe_id: str, recipe: Recipe):
 
 # Delete recipe
 @router.delete("/{recipe_id}")
-def delete_recipe(recipe_id: str):
+def delete_recipe(
+    recipe_id: str,
+    user: dict = Depends(verify_user)
+):
+    check_recipe_owner(recipe_id, user)
+
     result = db.recipes.delete_one({"id": recipe_id})
 
     if result.deleted_count == 0:
@@ -134,6 +155,9 @@ def delete_recipe(recipe_id: str):
         )
 
     return {"message": "Recipe deleted successfully"}
+
+
+# Portion calculator
 @router.get("/{recipe_id}/portions")
 def calculate_portions(recipe_id: str, servings: int):
     recipe = db.recipes.find_one(
@@ -163,17 +187,28 @@ def calculate_portions(recipe_id: str, servings: int):
 
     return recipe
 
+
 # Add or update review
 @router.post("/{recipe_id}/reviews")
-def add_review(recipe_id: str, review: Review):
+def add_review(
+    recipe_id: str,
+    review: Review,
+    user: dict = Depends(verify_user)
+):
+    if review.user_id != user["uid"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied"
+        )
+
     recipe = db.recipes.find_one({"id": recipe_id})
 
     if recipe is None:
         raise HTTPException(404, "Recipe not found")
 
-    user = db.users.find_one({"id": review.user_id})
+    profile = db.users.find_one({"id": review.user_id})
 
-    if user is None:
+    if profile is None:
         raise HTTPException(404, "User not found")
 
     reviews = recipe.get("reviews", [])
@@ -184,11 +219,13 @@ def add_review(recipe_id: str, review: Review):
     ]
 
     data = review.model_dump()
-    data["name"] = user["name"]
+    data["name"] = profile["name"]
 
     reviews.append(data)
 
-    average = sum(r["rating"] for r in reviews) / len(reviews)
+    average = sum(
+        r["rating"] for r in reviews
+    ) / len(reviews)
 
     db.recipes.update_one(
         {"id": recipe_id},
@@ -217,3 +254,24 @@ def get_reviews(recipe_id: str):
         "rating": recipe.get("rating", 0),
         "reviews": recipe.get("reviews", [])
     }
+
+
+# Check recipe ownership
+def check_recipe_owner(recipe_id: str, user: dict):
+
+    recipe = db.recipes.find_one({"id": recipe_id})
+
+    if recipe is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Recipe not found"
+        )
+
+    if (
+        recipe.get("owner_id") != user["uid"]
+        and user.get("admin") is not True
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to modify this recipe"
+        )

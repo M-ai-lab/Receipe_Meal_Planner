@@ -1,8 +1,14 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from database import db
 from schemas import UserProfile
+from firebase_auth import verify_user_access
 
-router = APIRouter(prefix="/users", tags=["Users"])
+
+router = APIRouter(
+    prefix="/users",
+    tags=["Users"],
+    dependencies=[Depends(verify_user_access)]
+)
 
 
 # Create user profile

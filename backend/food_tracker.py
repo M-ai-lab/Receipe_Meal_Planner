@@ -1,9 +1,13 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from database import db
 from schemas import FoodLog, Reminder
 from uuid import uuid4
+from firebase_auth import verify_user_access
 
-router = APIRouter(tags=["Food Tracker and Reminders"])
+router = APIRouter(
+    tags=["Food Tracker and Reminders"],
+    dependencies=[Depends(verify_user_access)]
+)
 
 
 # Record consumed food

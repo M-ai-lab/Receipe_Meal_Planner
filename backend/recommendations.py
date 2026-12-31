@@ -1,12 +1,16 @@
 import os
 from dotenv import load_dotenv
 from google import genai
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
+from firebase_auth import verify_user
 
 load_dotenv()
 
-router = APIRouter(tags=["AI Recommendations"])
+router = APIRouter(
+    tags=["AI Recommendations"],
+    dependencies=[Depends(verify_user)]
+)
 
 
 class RecommendationRequest(BaseModel):

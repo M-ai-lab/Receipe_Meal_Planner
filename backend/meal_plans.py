@@ -1,9 +1,14 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from database import db
 from schemas import MealPlan
 from uuid import uuid4
+from firebase_auth import verify_user_access
 
-router = APIRouter(prefix="/meal-plans", tags=["Meal Planner"])
+router = APIRouter(
+    prefix="/meal-plans",
+    tags=["Meal Planner"],
+    dependencies=[Depends(verify_user_access)]
+)
 
 
 # Add meal to planner

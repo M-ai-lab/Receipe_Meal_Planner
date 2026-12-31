@@ -1,5 +1,103 @@
-'use strict';
+﻿'use strict';
+import { auth as firebaseAuth, googleProvider } from "./firebase-config.js";
 
+import {
+    createUserWithEmailAndPassword,
+    signInWithEmailAndPassword,
+    signInWithPopup,
+    signOut,
+    sendPasswordResetEmail,
+    onAuthStateChanged,
+    updateProfile
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+
+const API_BASE = "https://mealmate-backend-8bok.onrender.com";
+
+async function apiRequest(path, method = "GET", body = null) {
+
+    const user = firebaseAuth.currentUser;
+
+    if (!user) {
+        throw new Error("Please log in first");
+    }
+
+    const token = await user.getIdToken();
+
+    const options = {
+        method: method,
+        headers: {
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json"
+        }
+    };
+
+    if (body !== null) {
+        options.body = JSON.stringify(body);
+    }
+
+    const response = await fetch(API_BASE + path, options);
+
+    if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(
+            typeof error.detail === "string"
+                ? error.detail
+                : "API request failed: " + response.status
+        );
+    }
+
+    return response.status === 204 ? null : await response.json();
+}
+async function loadRecipes() {
+
+    const uid = firebaseAuth.currentUser.uid;
+
+    const recipes = await apiRequest("/recipes/");
+
+    if (firebaseAuth.currentUser?.uid !== uid) return;
+
+    state.recipes = recipes.map(r => ({
+        ...r,
+        title: r.name,
+        owner: r.owner_id === uid
+    }));
+
+}
+async function loadUserProfile() {
+
+    const uid = firebaseAuth.currentUser.uid;
+
+    const profile = await apiRequest("/users/" + uid);
+
+    state.profile.name = profile.name;
+    state.profile.email = profile.email;
+    state.profile.diet = profile.diets || [];
+    state.profile.cuisines = profile.preferences || [];
+    state.profile.allergies = (profile.allergies || []).join(", ");
+
+    state.favorites = profile.favorites || [];
+
+}
+async function saveUserProfile() {
+
+    const user = firebaseAuth.currentUser;
+    const p = state.profile;
+
+    await apiRequest(
+        "/users/" + user.uid,
+        "PUT",
+        {
+            name: p.name,
+            email: user.email,
+            diets: p.diet,
+            allergies: p.allergies.split(",")
+                .map(x => x.trim())
+                .filter(Boolean),
+            preferences: p.cuisines
+        }
+    );
+
+}
 // ==================== APPLICATION STATE ====================
 
 const app = document.getElementById('app');
@@ -32,23 +130,52 @@ const defaults = {
     changedPlan: false
 };
 
-let state;
+let state = clone(defaults);
 
-try {
-    state = {
-        ...clone(defaults),
-        ...JSON.parse(localStorage.getItem('mealmate-v1') || '{}')
-    };
-} catch {
-    state = clone(defaults);
+function loadUserData(userId) {
+
+    try {
+
+        state = {
+            ...clone(defaults),
+            ...JSON.parse(
+                localStorage.getItem('mealmate-v1-' + userId) || '{}'
+            )
+        };
+
+    } catch {
+
+        state = clone(defaults);
+
+    }
+
 }
 
 function save() {
+
+    const user = firebaseAuth.currentUser;
+
+    if (!user) return;
+
     try {
-        localStorage.setItem('mealmate-v1', JSON.stringify(state));
+
+        localStorage.setItem(
+            'mealmate-v1-' + user.uid,
+            JSON.stringify({
+    ...state,
+    adminStats: undefined,
+    adminUsers: undefined,
+    adminCategories: undefined,
+    reports: undefined
+})
+        );
+
     } catch {
+
         toast('Local storage is full; recent changes may not persist.');
+
     }
+
 }
 
 const ui = {
@@ -57,12 +184,10 @@ const ui = {
     category: 'All',
     ingredients: ['Tomato', 'Rice', 'Onion'],
     ingredientSearch: false,
-    aiLoading: false,
-    aiRecipeIds: null,
     filters: {
         time: 'Under 30 min',
         difficulty: 'Easy',
-        calories: '200 – 600 kcal',
+        calories: '200 â€“ 600 kcal',
         diets: ['Vegetarian']
     },
     filtersApplied: false,
@@ -153,7 +278,7 @@ const select = (label, name, options, value) => `
             ${options.map(o => `
                 <option value="${e(o)}"
                     ${o === value ? 'selected' : ''}>
-                    ${e(o)} ▾
+                    ${e(o)} â–¾
                 </option>
             `).join('')}
         </select>
@@ -182,32 +307,6 @@ const photoIds = new Set([
 ]);
 
 const fallbackPhoto = 'assets/images/no-photo.webp';
-
-
-// Ignore old unverified AI photographs.
-// Keep existing recipes and favorites.
-
-for (const recipe of state.recipes) {
-
-    if (
-
-        recipe.generated &&
-
-        recipe.imageVersion !== 3
-
-    ) {
-
-        recipe.photo = "";
-
-        recipe.imageJobId = null;
-
-        recipe.imageCredit = null;
-
-        recipe.imageStatus = "failed";
-
-    }
-
-}
 
 const recipePhoto = r =>
     r.photo ||
@@ -244,20 +343,15 @@ function recipeImageCredit(recipe) {
 
     const licenseUrl = safeLink(credit.licenseUrl);
 
-    const licenseCode = String(credit.license || "").toUpperCase();
-
-    const license = licenseCode === "PDM"
-        ? "Public Domain Mark"
-        : licenseCode === "CC0" || !licenseCode
-            ? licenseCode
-            : "CC " + licenseCode;
+    const license = String(credit.license || "")
+        .toUpperCase();
 
     if (!source || !licenseUrl) {
         return "";
     }
 
     return `
-        <small class="muted recipe-image-credit" style="font-size:11px">
+        <small class="muted" style="font-size:11px">
             Illustrative image:
             <a href="${e(source)}"
                target="_blank"
@@ -265,7 +359,7 @@ function recipeImageCredit(recipe) {
                 ${e(credit.title)}
             </a>
 
-            by ${e(credit.creator)} ·
+            by ${e(credit.creator)} Â·
 
             <a href="${e(licenseUrl)}"
                target="_blank"
@@ -274,7 +368,7 @@ function recipeImageCredit(recipe) {
                 ${e(credit.licenseVersion || "")}
             </a>
 
-            · Openverse
+            Â· Openverse
         </small>
     `;
 }
@@ -287,7 +381,7 @@ const photo = (
     <img
         src="${e(src || fallbackPhoto)}"
         alt="${e(src === fallbackPhoto
-            ? 'No photo available — ' + label
+            ? 'No photo available â€” ' + label
             : label)}"
         data-fallback="true"
         decoding="async"
@@ -324,7 +418,7 @@ function nav() {
 
     return `
 <header class="topbar">
-    <a class="brand" href="#/discover">🥗 MealMate</a>
+    <a class="brand" href="#/discover">ðŸ¥— MealMate</a>
 
     <nav class="desktop-nav" aria-label="Main navigation">
         ${navItems.map(([label, p]) => `
@@ -338,9 +432,9 @@ function nav() {
         <span>
             <button class="nav-button"
                 data-action="reminders">
-                🔔 Reminders
+                ðŸ”” Reminders
             </button>
-            ·
+            Â·
             <button class="nav-button"
                 data-action="logout">
                 Log out
@@ -350,16 +444,16 @@ function nav() {
 </header>
 
 <header class="mobile-top">
-    <a class="brand" href="#/discover">🥗 MealMate</a>
+    <a class="brand" href="#/discover">ðŸ¥— MealMate</a>
 
     <div class="mobile-actions">
         <button class="nav-button"
             aria-label="Meal reminders"
-            data-action="reminders">🔔</button>
+            data-action="reminders">ðŸ””</button>
 
         <button class="nav-button"
             aria-label="Menu"
-            data-action="menu">☰</button>
+            data-action="menu">â˜°</button>
     </div>
 </header>`;
 }
@@ -401,9 +495,10 @@ function recipeCard(r, favoriteSection = false) {
 
     <a href="#/recipe/${e(r.id)}" class="open-recipe">
         ${photo(r.name, '', recipePhoto(r))}
-    </a>
+</a>
 
-    ${recipeImageCredit(r)}
+${recipeImageCredit(r)}
+    </a>
 
     <h3>
         <a href="#/recipe/${e(r.id)}">
@@ -412,17 +507,15 @@ function recipeCard(r, favoriteSection = false) {
     </h3>
 
     <p class="muted">
-        ${r.time} min · ${e(r.difficulty)}
+        ${r.time} min Â· ${e(r.difficulty)}
         ${favoriteSection || r.calories == null
             ? ''
-            : ' · ' + r.calories + ' kcal'}
+            : ' Â· ' + r.calories + ' kcal'}
     </p>
 
     <div class="rating-row">
 
-        <span>${r.generated
-        ? 'AI-generated' + (r.rating ? ' · ★ ' + e(r.rating) : '')
-        : '★ ' + e(r.rating || 'New')}</span>
+        <span>â˜… ${r.rating || 'New'}</span>
 
         <button type="button"
             class="text-button"
@@ -430,7 +523,7 @@ function recipeCard(r, favoriteSection = false) {
             data-id="${e(r.id)}"
             aria-label="${saved ? 'Remove from' : 'Add to'} favorites"
             aria-pressed="${saved}">
-            ♡ Save
+            â™¡ Save
         </button>
 
     </div>
@@ -492,7 +585,7 @@ function auth() {
             ${field(
                 'Password',
                 'password',
-                '••••••••',
+                'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢',
                 '',
                 'password',
                 true
@@ -884,17 +977,13 @@ const rankMealMateRecipes = (() => {
 
 function recommendationHeading() {
 
-    if (ui.ingredientSearch && Array.isArray(ui.aiRecipeIds)) {
-        return 'AI-generated recipes';
-    }
-
     return ui.query.trim() ||
         ui.category !== 'All' ||
         ui.filtersApplied
 
         ? 'Matching recipes'
 
-        : '✨ Recommended for you (AI) — based on your ingredients and history';
+        : 'âœ¨ Recommended for you (AI) â€” based on your ingredients and history';
 
 }
 
@@ -925,124 +1014,42 @@ function recordRecipeView(id) {
 
 // ==================== SEARCH AND AI INTEGRATION ====================
 async function generateAIRecipes() {
-
-    if (ui.ingredients.length === 0) {
-        toast("Please add at least one ingredient");
+    if (!ui.ingredients.length) {
+        toast("Please add ingredients");
         return;
     }
 
-    if (ui.ingredients.length > 15) {
-        toast("Please enter a maximum of 15 ingredients");
-        return;
-    }
-
-    if (ui.aiLoading) {
-        return;
-    }
-
-    ui.aiLoading = true;
-
-    const ingredients = [...ui.ingredients];
-
-    // Display loading status
-    document
-        .querySelectorAll('[data-action="ingredient-search"]')
-        .forEach(button => {
-            button.disabled = true;
-            button.textContent = "Generating recipes...";
-        });
-
-    toast("Generating recipes with Gemini AI...");
+    toast("Generating recipes...");
 
     try {
-
-        const response = await fetch("/api/generate-recipes", {
-
-            method: "POST",
-
-            headers: {
-                "Content-Type": "application/json"
-            },
-
-            body: JSON.stringify({
-
-                ingredients: ingredients,
-
-                diet: state.profile.diet || [],
-
-                cuisines: state.profile.cuisines || [],
-
-                avoid: String(state.profile.allergies || "")
-                    .split(/[,;\n]+/)
-                    .map(item => item.trim())
+        const data = await apiRequest(
+            "/api/generate-recipes",
+            "POST",
+            {
+                ingredients: ui.ingredients,
+                preferences: [
+                    ...state.profile.diet,
+                    ...state.profile.cuisines
+                ],
+                allergies: state.profile.allergies
+                    .split(",")
+                    .map(x => x.trim())
                     .filter(Boolean)
+            }
+        );
 
-            })
-
-        });
-
-        const data = await response.json();
-
-        if (
-            !response.ok ||
-            !data.success ||
-            !Array.isArray(data.recipes)
-        ) {
-            throw new Error(
-                data.message || "Recipe generation failed"
-            );
-        }
-
-        // Ignore outdated results if ingredients changed
-        if (
-            route() !== "discover" ||
-            JSON.stringify(ingredients) !==
-            JSON.stringify(ui.ingredients)
-        ) {
-            return;
-        }
-
-        // Store generated recipes
-        state.recipes.push(...data.recipes);
-
-        // Track current AI recommendations
-        ui.aiRecipeIds = data.recipes.map(recipe => recipe.id);
-
-        ui.ingredientSearch = true;
-        ui.query = "";
-        ui.category = "All";
-        ui.filtersApplied = false;
-
-        save();
-
-        toast(
-            data.recipes.length > 0
-                ? data.recipes.length + " AI recipes generated!"
-                : "No suitable recipes found."
+        modal(
+            "AI Recipe Recommendations",
+            `<div style="white-space: pre-wrap; max-height: 60vh; overflow-y: auto;">
+                ${e(data.recommendations)}
+            </div>
+            <p>Check ingredients and allergens before cooking.</p>`,
+            () => {},
+            "Close"
         );
 
     } catch (error) {
-
-        console.error("AI recommendation error:", error.message);
-
-        if (route() === "discover") {
-
-            // Fall back to local recommendations
-            ui.aiRecipeIds = null;
-            ui.ingredientSearch = true;
-
-            toast(
-                "AI unavailable. Showing local recommendations."
-            );
-        }
-
-    } finally {
-
-        ui.aiLoading = false;
-
-        if (route() === "discover") {
-            render();
-        }
+        toast(error.message);
     }
 }
 function matches() {
@@ -1246,18 +1253,14 @@ function discoverCards() {
             ? 30
             : r.time} min
 
-        · ${e(r.difficulty)}
+        Â· ${e(r.difficulty)}
 
-        · ${r.generated
-        ? 'AI-generated' + (r.rating ? ' · ★ ' + e(r.rating) : '')
-        : '★ ' + e(r.rating || 'New')}
+        Â· â˜… ${r.rating}
     </p>
 
     <a href="#/recipe/${e(r.id)}">
         ${photo(r.name, '', recipePhoto(r))}
     </a>
-
-    ${recipeImageCredit(r)}
 
 </article>
 
@@ -1274,7 +1277,7 @@ function discover() {
     return page(`
 
 ${head(
-    'What’s cooking today?',
+    'Whatâ€™s cooking today?',
     'Search by name, ingredient, cuisine or category',
     'discover-heading'
 )}
@@ -1286,8 +1289,8 @@ ${head(
     <input id="recipe-search"
         aria-label="Search recipes"
         value="${e(ui.query)}"
-        placeholder="🔍 Try “paneer”, “Italian”, “dinner”…"
-        data-mobile-placeholder="🔍 Recipes or ingredients">
+        placeholder="ðŸ” Try â€œpaneerâ€, â€œItalianâ€, â€œdinnerâ€â€¦"
+        data-mobile-placeholder="ðŸ” Recipes or ingredients">
 
 </label>
 
@@ -1330,7 +1333,7 @@ ${head(
                 'Calories',
                 'calories',
                 [
-                    '200 – 600 kcal',
+                    '200 â€“ 600 kcal',
                     'Under 200 kcal',
                     'Over 600 kcal',
                     'Any'
@@ -1375,7 +1378,7 @@ ${head(
 
                     ${ui.ingredients.map(x =>
 
-                        chip(x + ' ×', 'remove-ingredient', false, x)
+                        chip(x + ' Ã—', 'remove-ingredient', false, x)
 
                     ).join('')}
 
@@ -1383,13 +1386,7 @@ ${head(
 
                 </div>
 
-                ${button(
-        ui.aiLoading ? 'Generating recipes...' : 'Find recipes',
-        'ingredient-search',
-        true,
-        true,
-        ui.aiLoading ? 'disabled aria-busy="true"' : ''
-    )}
+                ${button('Find recipes', 'ingredient-search', true, true)}
 
             </div>
 
@@ -1447,8 +1444,8 @@ function detail(r) {
 
 ${head(
     r.title || r.name,
-    `★ ${r.rating || 'New'} (${r.reviewCount || reviews.length} reviews)
-    · ${r.time} min · ${r.difficulty} · ${r.diets.join(', ')}${r.generated ? ' · AI-generated' : ''}`
+    `â˜… ${r.rating || 'New'} (${r.reviewCount || reviews.length} reviews)
+    Â· ${r.time} min Â· ${r.difficulty} Â· ${r.diets.join(', ')}`
 )}
 
 <div class="grid details-grid">
@@ -1456,8 +1453,6 @@ ${head(
     <section class="stack">
 
         ${photo(r.name, 'detail', recipePhoto(r))}
-
-        ${recipeImageCredit(r)}
 
         <article class="card">
 
@@ -1488,10 +1483,10 @@ ${head(
                     <p>
                         ${e(x.name)}
 
-                        ${'★'.repeat(x.rating) +
-                          '☆'.repeat(5 - x.rating)}
+                        ${'â˜…'.repeat(x.rating) +
+                          'â˜†'.repeat(5 - x.rating)}
 
-                        “${e(x.text)}”
+                        â€œ${e(x.text)}â€
                     </p>
 
                 `).join('')}
@@ -1517,7 +1512,7 @@ ${head(
                                     data-value="${n}"
                                     aria-label="${n} stars">
 
-                                    ${n <= ui.stars ? '★' : '☆'}
+                                    ${n <= ui.stars ? 'â˜…' : 'â˜†'}
 
                                 </button>
 
@@ -1528,7 +1523,7 @@ ${head(
                     </span>
 
                     <input name="review"
-                        placeholder="Share your experience…"
+                        placeholder="Share your experienceâ€¦"
                         required>
 
                 </label>
@@ -1549,18 +1544,9 @@ ${head(
 
             <h3>Ingredients</h3>
 
-            ${r.generated &&
-                Array.isArray(r.missingIngredients) &&
-                r.missingIngredients.length
-                    ? `<p class="muted">
-                        Additional ingredients needed:
-                        ${r.missingIngredients.map(e).join(', ')}
-                       </p>`
-                    : ''}
-
             <div class="chips">
 
-                ${chip('−', 'servings-minus')}
+                ${chip('âˆ’', 'servings-minus')}
 
                 ${chip(servings + ' servings', 'noop', true)}
 
@@ -1585,7 +1571,7 @@ ${head(
                             ${e(i.name)}
 
                             ${i.qty != null
-                                ? ' — ' +
+                                ? ' â€” ' +
                                     number(i.qty * servings / r.servings) +
                                     ' ' + e(i.unit)
                                 : ''}
@@ -1633,7 +1619,7 @@ ${head(
         ${button('Add to meal plan', 'add-plan', true, true)}
 
         ${button(
-            '♡ Save to favorites',
+            'â™¡ Save to favorites',
             'favorite',
             false,
             true,
@@ -1645,7 +1631,7 @@ ${head(
             <button class="text-button"
                 data-action="edit-recipe">Edit</button>
 
-            ·
+            Â·
 
             <button class="text-button"
                 data-action="delete-recipe">
@@ -1666,6 +1652,7 @@ ${head(
 // ==================== MEAL PLANNER ====================
 
 function planner() {
+    const days = weekDates();
 
     const shown = ui.dayMode
 
@@ -1681,7 +1668,7 @@ function planner() {
 
     return page(`
 
-${head('Meal calendar', 'Week of 28 Dec – 3 Jan')}
+${head('Meal calendar', 'Current week')}
 
 <div class="chips week-toggle">
 
@@ -1732,20 +1719,16 @@ ${head('Meal calendar', 'Week of 28 Dec – 3 Jan')}
 
     <article class="card">
 
-        <h3>Today’s intake</h3>
+        <h3>Todayâ€™s intake</h3>
 
-        <div class="lines muted">
+<div class="lines muted">
+    <p>Calories: ${state.foodIntake?.total_nutrition?.calories ?? 'â€”'} kcal</p>
+    <p>Protein: ${state.foodIntake?.total_nutrition?.protein ?? 'â€”'} g</p>
+    <p>Carbs: ${state.foodIntake?.total_nutrition?.carbs ?? 'â€”'} g</p>
+    <p>Fat: ${state.foodIntake?.total_nutrition?.fat ?? 'â€”'} g</p>
+</div>
 
-            <p>
-                1,460 of
-                ${state.profile.goal
-                    ? e(state.profile.goal.replace(/\s*kcal/i, ''))
-                    : '2,000'} kcal
-            </p>
-
-            <p>Protein 52 g · Carbs 210 g · Fat 44 g</p>
-
-        </div>
+${button('Log food', 'log-food', true, true)}
 
     </article>
 
@@ -1760,7 +1743,7 @@ ${head('Meal calendar', 'Week of 28 Dec – 3 Jan')}
                 <button class="text-button"
                     data-action="reminders">
 
-                    ${r.meal} ${r.time} — ${r.on ? 'On' : 'Off'}
+                    ${r.meal} ${r.time} â€” ${r.on ? 'On' : 'Off'}
 
                 </button>
 
@@ -1802,7 +1785,7 @@ function shopping() {
 
 ${head(
     'Shopping list',
-    'Generated from this week’s meal plan'
+    'Generated from this weekâ€™s meal plan'
 )}
 
 <div class="grid three shopping-grid">
@@ -1876,7 +1859,7 @@ function favorites() {
     return page(`
 
         <div class="heading">
-            <h1>♡ Favorite recipes</h1>
+            <h1>â™¡ Favorite recipes</h1>
         </div>
 
         <div class="grid recipe-grid">
@@ -2002,7 +1985,7 @@ ${head(
 
 <section class="profile-favorites">
 
-    <h2>♡ Favorite recipes</h2>
+    <h2>â™¡ Favorite recipes</h2>
 
     <div class="grid recipe-grid">
         ${favoritesCards()}
@@ -2029,14 +2012,14 @@ function initDraft(r) {
 
         cuisine: r.cuisine,
 
-        summary: `${r.time} min · ${r.servings} · ${r.difficulty}`,
+        summary: `${r.time} min Â· ${r.servings} Â· ${r.difficulty}`,
 
         photo: r.photo || '',
 
         ingredients: r.ingredients.map(i =>
             [i.qty, i.unit, i.name]
                 .filter(v => v !== '' && v != null)
-                .join(' · ')
+                .join(' Â· ')
         ),
 
         steps: [...r.steps],
@@ -2048,7 +2031,7 @@ function initDraft(r) {
             r.protein,
             r.carbs,
             r.fat
-        ].map(x => x ?? '').join(' · ')
+        ].map(x => x ?? '').join(' Â· ')
 
     } : {
 
@@ -2079,161 +2062,276 @@ function initDraft(r) {
 function create(r = null) {
 
     if (!ui.draft) {
-
         ui.draft = initDraft(r);
-
     }
 
     const d = ui.draft;
 
+    const summary = d.summary.split('Â·').map(x => x.trim());
+    const nutrition = d.nutrition.split('Â·').map(x => x.trim());
+
+    const numberField = (label, name, value, min, step, required = false) =>
+        field(label, name, '', value, 'number', required)
+            .replace(
+                'type="number"',
+                `type="number" min="${min}" step="${step}"`
+            );
+
     return page(`
 
-${head(
-    r ? 'Edit recipe' : 'Create a recipe',
-    'Add details so others can cook it'
-)}
+    ${head(
+        r ? 'Edit recipe' : 'Create a recipe',
+        'Add details so others can cook it'
+    )}
 
-<form id="create-form" class="grid two create-form">
+    <form id="create-form" class="grid two create-form">
 
-    <article class="card">
+        <article class="card">
 
-        <h3>Basics</h3>
+            <h3>Basics</h3>
 
-        <div class="form-stack">
+            <div class="form-stack">
 
-            <label class="photo upload">
+                <label class="photo upload">
 
-                ${d.photo
+                    ${d.photo
+                        ? `<img src="${e(d.photo)}"
+                            alt="Recipe photo"
+                            data-fallback="true">`
+                        : 'ï¼‹ Upload photo'}
 
-                    ? `<img src="${e(d.photo)}"
-                        alt="Uploaded recipe photo"
-                        data-fallback="true">`
+                    <input type="file"
+                        id="photo-file"
+                        class="visually-hidden"
+                        accept="image/jpeg,image/png,image/webp,image/gif">
 
-                    : '＋ Upload photo'}
+                </label>
 
-                <input type="file"
-                    id="photo-file"
-                    class="visually-hidden"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    aria-label="Upload recipe photo">
-
-            </label>
-
-            ${field(
-                'Recipe name',
-                'name',
-                'e.g. Lemon Rice',
-                d.name,
-                'text',
-                true
-            )}
-
-            ${select(
-                'Category',
-                'category',
-                categories.slice(1),
-                d.category
-            )}
-
-            ${select(
-                'Cuisine',
-                'cuisine',
-                [
-                    'South Indian',
-                    'North Indian',
-                    'Italian',
-                    'Chinese',
-                    'Indian',
-                    'Other'
-                ],
-                d.cuisine
-            )}
-
-            ${field(
-                'Prep time · Servings · Difficulty',
-                'summary',
-                '30 min · 4 · Easy',
-                d.summary
-            )}
-
-        </div>
-
-    </article>
-
-    <article class="card">
-
-        <h3>Ingredients &amp; steps</h3>
-
-        <div class="form-stack">
-
-            ${d.ingredients.map((v, i) =>
-
-                field(
-                    'Ingredient ' + (i + 1),
-                    'ingredient-' + i,
-                    'Quantity · Unit · Name',
-                    v,
+                ${field(
+                    'Recipe name',
+                    'name',
+                    'e.g. Lemon Rice',
+                    d.name,
                     'text',
-                    i === 0
-                )
+                    true
+                )}
 
-            ).join('')}
+                ${select(
+                    'Category',
+                    'category',
+                    categories.slice(1),
+                    d.category
+                )}
 
-            ${button('+ Add ingredient', 'draft-ingredient', false, true)}
+                ${select(
+                    'Cuisine',
+                    'cuisine',
+                    [
+                        'South Indian',
+                        'North Indian',
+                        'Italian',
+                        'Chinese',
+                        'Indian',
+                        'Other'
+                    ],
+                    d.cuisine
+                )}
 
-            ${d.steps.map((v, i) =>
+                ${numberField(
+                    'Preparation time (minutes)',
+                    'prep-time',
+                    parseInt(summary[0]) || 30,
+                    1,
+                    1,
+                    true
+                )}
 
-                field(
-                    'Step ' + (i + 1),
-                    'step-' + i,
-                    'Describe the step…',
-                    v,
-                    'text',
-                    i === 0
-                )
+                ${numberField(
+                    'Number of servings',
+                    'servings',
+                    parseInt(summary[1]) || 4,
+                    1,
+                    1,
+                    true
+                )}
 
-            ).join('')}
-
-            ${button('+ Add step', 'draft-step', false, true)}
-
-            <div class="chips">
-
-                ${[
-                    'Vegetarian',
-                    'Vegan',
-                    'Gluten-free'
-                ].map(x =>
-                    chip(x, 'draft-diet', d.diets.includes(x))
-                ).join('')}
+                ${select(
+                    'Difficulty',
+                    'difficulty',
+                    ['Easy', 'Medium', 'Hard'],
+                    summary[2] || 'Easy'
+                )}
 
             </div>
 
-            ${field(
-                'Nutrition per serving',
-                'nutrition',
-                'kcal · protein · carbs · fat',
-                d.nutrition
-            )}
+        </article>
 
-            <button type="submit" class="btn primary full">
+        <article class="card">
 
-                ${r ? 'Save recipe' : 'Publish recipe'}
+            <h3>Ingredients &amp; steps</h3>
 
-            </button>
+            <div class="form-stack">
 
-        </div>
+                ${d.ingredients.map((v, i) => {
 
-    </article>
+                    const parts = v.split('Â·').map(x => x.trim());
 
-</form>
+                    const qty = parts.length > 1 ? parts[0] : '';
 
-`);
+                    const unit = parts.length === 3
+                        ? parts[1] || 'pieces'
+                        : 'pieces';
+
+                    const name = parts.length > 1
+                        ? parts[parts.length - 1]
+                        : parts[0];
+
+                    const units = [...new Set([
+                        'pieces', 'g', 'kg', 'ml', 'l',
+                        'cup', 'cups', 'tsp', 'tbsp',
+                        'pinch', 'bunch', unit
+                    ])];
+
+                    return `
+
+                        <div class="card">
+
+                            <h3>Ingredient ${i + 1}</h3>
+
+                            ${field(
+                                'Ingredient name',
+                                'ingredient-name-' + i,
+                                'e.g. Rice',
+                                name,
+                                'text',
+                                true
+                            )}
+
+                            <div class="grid two">
+
+                                ${numberField(
+                                    'Quantity',
+                                    'ingredient-qty-' + i,
+                                    qty,
+                                    0.001,
+                                    'any',
+                                    true
+                                )}
+
+                                ${select(
+                                    'Unit',
+                                    'ingredient-unit-' + i,
+                                    units,
+                                    unit
+                                )}
+
+                            </div>
+
+                        </div>
+
+                    `;
+
+                }).join('')}
+
+                ${button('+ Add ingredient', 'draft-ingredient', false, true)}
+
+                <h3>Cooking steps</h3>
+
+                ${d.steps.map((v, i) =>
+                    field(
+                        'Step ' + (i + 1),
+                        'step-' + i,
+                        'Describe the step',
+                        v,
+                        'text',
+                        i === 0
+                    )
+                ).join('')}
+
+                ${button('+ Add step', 'draft-step', false, true)}
+
+                <h3>Dietary preferences</h3>
+
+                <div class="chips">
+
+                    ${[
+                        'Vegetarian',
+                        'Vegan',
+                        'Gluten-free'
+                    ].map(x =>
+                        chip(x, 'draft-diet', d.diets.includes(x))
+                    ).join('')}
+
+                </div>
+
+                <h3>Nutrition per serving (optional)</h3>
+
+                <div class="grid two">
+
+                    ${numberField(
+                        'Calories (kcal)',
+                        'calories',
+                        nutrition[0] || '',
+                        0,
+                        'any'
+                    )}
+
+                    ${numberField(
+                        'Protein (g)',
+                        'protein',
+                        nutrition[1] || '',
+                        0,
+                        'any'
+                    )}
+
+                    ${numberField(
+                        'Carbohydrates (g)',
+                        'carbs',
+                        nutrition[2] || '',
+                        0,
+                        'any'
+                    )}
+
+                    ${numberField(
+                        'Fat (g)',
+                        'fat',
+                        nutrition[3] || '',
+                        0,
+                        'any'
+                    )}
+
+                </div>
+
+                <button type="submit" class="btn primary full">
+                    ${r ? 'Save recipe' : 'Publish recipe'}
+                </button>
+
+            </div>
+
+        </article>
+
+    </form>
+
+    `);
 
 }
 
 
 // ==================== ADMIN DASHBOARD ====================
 
+async function loadAdminData() {
+    try {
+        state.adminStats = await apiRequest("/admin/dashboard");
+        state.adminUsers = await apiRequest("/admin/users");
+        state.adminCategories = await apiRequest("/admin/categories");
+        state.reports = await apiRequest("/admin/reports");
+
+        render();
+
+    } catch (error) {
+        toast(error.message);
+    }
+}
 function admin() {
 
     const tabs = [
@@ -2282,7 +2380,7 @@ function admin() {
                         Review
                     </button>
 
-                    ·
+                    Â·
 
                     <button class="text-button"
                         data-action="resolve-report"
@@ -2314,7 +2412,7 @@ function admin() {
                 ${e(r.name)}
             </a>
 
-            ·
+            Â·
 
             <button class="text-button"
                 data-action="admin-delete"
@@ -2332,21 +2430,33 @@ function admin() {
 
     } else if (ui.adminTab === 'Categories') {
 
-        contents = categories.slice(1).map(
-            x => `<p>${e(x)}</p>`
-        ).join('');
+    contents = button('Add category', 'add-category', true) +
 
-    } else {
+        (state.adminCategories || []).map(c => `
+            <p>
+                ${e(c.name)}
+                ${button('Edit', 'edit-category', false, false,
+                    `data-id="${e(c.id)}"`)}
+                ${button('Delete', 'delete-category', false, false,
+                    `data-id="${e(c.id)}"`)}
+            </p>
+        `).join('');
 
-        contents = `
-            <p class="muted">
-                Demo user management. Connect the user
-                administration API to view or manage real users.
-            </p>`;
+} else {
 
-    }
+    contents = (state.adminUsers || []).map(u => `
+        <p>
+            ${e(u.name)} â€” ${e(u.email)}
 
-    return `
+            ${u.id !== firebaseAuth.currentUser.uid
+                ? button('Delete profile', 'delete-user', false, false,
+                    `data-id="${e(u.id)}"`)
+                : ''}
+        </p>
+    `).join('');
+
+}
+return `
 
 <main class="page admin-page">
 
@@ -2358,10 +2468,12 @@ function admin() {
     <div class="grid four admin-stats">
 
         ${[
-            ['Users', '2,480'],
-            ['Recipes', '1,126'],
-            ['Categories', '5'],
-            ['Open reports', String(4 + state.reports.length)]
+            ['Users', state.adminUsers?.length ?? 0],
+            ['Recipes', state.recipes.length],
+            ['Categories', state.adminCategories?.length ?? 0],
+            ['Open reports', (state.reports || []).filter(
+                r => r.status === 'open'
+            ).length]
         ].map(([l, n]) => `
 
             <article class="card">
@@ -2402,12 +2514,27 @@ function admin() {
 
 }
 
-
 // ==================== PAGE RENDERING ====================
 
 function render() {
 
     const p = route();
+
+    if (!firebaseAuth.currentUser && p !== 'login') {
+
+        go('login');
+
+        return;
+
+    }
+
+    if (firebaseAuth.currentUser && p === 'login') {
+
+        go('discover');
+
+        return;
+
+    }
 
     if (p === 'login') {
 
@@ -2440,6 +2567,10 @@ function render() {
     } else if (p === 'admin') {
 
         app.innerHTML = admin();
+
+if (!state.adminStats) {
+    loadAdminData();
+}
 
     } else if (p.startsWith('recipe/')) {
 
@@ -2483,7 +2614,7 @@ function updateSearchPlaceholder() {
 
             ? x.dataset.mobilePlaceholder
 
-            : '🔍 Try “paneer”, “Italian”, “dinner”…';
+            : 'ðŸ” Try â€œpaneerâ€, â€œItalianâ€, â€œdinnerâ€â€¦';
 
     }
 
@@ -2587,188 +2718,176 @@ function toggle(arr, x) {
 
 // ==================== MEAL PLANNER FUNCTIONS ====================
 
-function setMeal(day, meal, name) {
+function weekDates() {
+    const today = new Date();
+    today.setDate(today.getDate() - (today.getDay() + 6) % 7);
 
-    state.plan[day][meal] = name;
-
-    state.changedPlan = true;
-
-    save();
-
-    render();
-
+    return Array.from({length: 7}, (_, i) => {
+        const d = new Date(today);
+        d.setDate(d.getDate() + i);
+        return d.toLocaleDateString("en-CA");
+    });
 }
 
-function mealSelector(day = 0, slot = 1, recipeName = '') {
+async function loadMealPlan() {
+    const uid = firebaseAuth.currentUser.uid;
+    const dates = weekDates();
 
-    const opts = [
-        ...new Set(state.recipes.map(r => r.name))
-    ];
-
-    modal(
-
-        'Add to meal plan',
-
-        `
-        ${select('Day', 'day', days, days[day])}
-
-        ${select('Meal', 'meal', meals, meals[slot])}
-
-        ${select(
-            'Recipe',
-            'recipe',
-            ['+ Add', ...opts],
-            recipeName || state.plan[day][slot] || '+ Add'
-        )}
-        `,
-
-        f => {
-
-            setMeal(
-
-                days.indexOf(f.get('day')),
-
-                meals.indexOf(f.get('meal')),
-
-                f.get('recipe') === '+ Add'
-                    ? ''
-                    : f.get('recipe')
-
-            );
-
-            toast('Meal plan updated');
-
-        }
-
+    state.mealEntries = await apiRequest(
+        "/meal-plans/" + uid +
+        "?start_date=" + dates[0] +
+        "&end_date=" + dates[6]
     );
 
-}
+    state.plan = Array.from(
+        {length: 7}, () => ["", "", "", ""]
+    );
 
+    for (const m of state.mealEntries) {
+        const day = dates.indexOf(m.date);
+        const slot = meals.indexOf(m.meal_type);
+        const recipe = getRecipe(m.recipe_id);
 
-// ==================== SHOPPING LIST GENERATION ====================
-
-function generateShopping() {
-
-    const totals = new Map();
-
-    for (const name of state.plan.flat()) {
-
-        const r = state.recipes.find(x => x.name === name);
-
-        if (!r) continue;
-
-        for (const ing of r.ingredients) {
-
-            let qty = ing.qty;
-
-            let unit = ing.unit || '';
-
-            if (unit === 'kg') {
-
-                qty *= 1000;
-
-                unit = 'g';
-
-            }
-
-            if (unit === 'l') {
-
-                qty *= 1000;
-
-                unit = 'ml';
-
-            }
-
-            const key = [
-
-                ing.group || 'Dairy & Others',
-
-                ing.name.toLowerCase(),
-
-                unit
-
-            ].join('|');
-
-            if (!totals.has(key)) {
-
-                totals.set(key, {
-
-                    name: ing.name,
-
-                    group: ing.group || 'Dairy & Others',
-
-                    unit,
-
-                    qty: 0
-
-                });
-
-            }
-
-            totals.get(key).qty += Number(qty) || 0;
-
+        if (day >= 0 && slot >= 0 && recipe) {
+            state.plan[day][slot] = recipe.name;
         }
-
     }
 
-    state.shopping = {
+    state.changedPlan = true;
+}
 
-        'Vegetables': [],
+function mealSelector(day = 0, slot = 1, recipeName = "") {
+    const dates = weekDates();
 
-        'Grains & Pulses': [],
+    modal(
+        "Add to meal plan",
+        select("Day", "day", days, days[day]) +
+        select("Meal", "meal", meals, meals[slot]) +
+        select(
+            "Recipe",
+            "recipe",
+            ["+ Add", ...state.recipes.map(r => r.name)],
+            recipeName || state.plan[day][slot] || "+ Add"
+        ) +
+        field("Servings", "servings", "", "1", "number"),
 
-        'Dairy & Others': []
+        async f => {
+            try {
+                const uid = firebaseAuth.currentUser.uid;
+                const date = dates[days.indexOf(f.get("day"))];
+                const meal = f.get("meal");
 
-    };
+                const recipe = state.recipes.find(
+                    r => r.name === f.get("recipe")
+                );
 
-    for (const x of totals.values()) {
+                const old = state.mealEntries.find(
+                    m => m.date === date && m.meal_type === meal
+                );
 
-        (state.shopping[x.group] ??= []).push(
+                const path = "/meal-plans/" + uid;
 
-            `${x.name} — ${Math.round(x.qty * 100) / 100}${x.unit ? ' ' + x.unit : ''}`
+                if (recipe) {
+                    await apiRequest(
+                        old ? path + "/" + old.id : path,
+                        old ? "PUT" : "POST",
+                        {
+                            date: date,
+                            meal_type: meal,
+                            recipe_id: recipe.id,
+                            servings: Number(f.get("servings"))
+                        }
+                    );
+                } else if (old) {
+                    await apiRequest(
+                        path + "/" + old.id,
+                        "DELETE"
+                    );
+                }
 
+                await loadMealPlan();
+                render();
+                toast("Meal plan saved");
+
+            } catch (error) {
+                toast(error.message);
+            }
+        }
+    );
+}
+
+async function generateShopping() {
+    try {
+        const uid = firebaseAuth.currentUser.uid;
+        const dates = weekDates();
+
+        const data = await apiRequest(
+            "/meal-plans/" + uid + "/shopping-list" +
+            "?start_date=" + dates[0] +
+            "&end_date=" + dates[6]
         );
 
+        state.shopping = {
+            "Vegetables": [],
+            "Grains & Pulses": [],
+            "Dairy & Others": []
+        };
+
+        const items = data.shopping_list || data;
+
+        for (const item of items) {
+            const group = item.group || "Dairy & Others";
+
+            if (!state.shopping[group]) {
+                state.shopping[group] = [];
+            }
+
+            state.shopping[group].push(
+                item.name + " â€” " +
+                item.qty + " " + item.unit
+            );
+        }
+
+        state.checked = {};
+        save();
+        go("shopping");
+        toast("Shopping list generated");
+
+    } catch (error) {
+        toast(error.message);
     }
-
-    state.checked = {};
-
-    save();
-
-    go('shopping');
-
-    toast('Shopping list generated');
-
 }
-
 
 // ==================== RECIPE DELETION ====================
 
-function removeRecipe(id) {
+async function removeRecipe(id) {
 
-    const r = getRecipe(id);
+    try {
 
-    if (!r) return;
+        const uid = firebaseAuth.currentUser.uid;
 
-    state.recipes = state.recipes.filter(x => x.id !== id);
+        await apiRequest(
+            "/recipes/" + id,
+            "DELETE"
+        );
 
-    state.favorites = state.favorites.filter(x => x !== id);
+        if (firebaseAuth.currentUser?.uid !== uid) return;
 
-    state.recentRecipeIds =
+        await loadRecipes();
 
-        (state.recentRecipeIds || []).filter(x => x !== id);
+        state.favorites = state.favorites.filter(x => x !== id);
 
-    state.plan = state.plan.map(day =>
+        save();
 
-        day.map(n => n === r.name ? '' : n)
+        go(route() === 'admin' ? 'admin' : 'discover');
 
-    );
+        toast('Recipe removed');
 
-    save();
+    } catch (error) {
 
-    go(route() === 'admin' ? 'admin' : 'discover');
+        toast(error.message);
 
-    toast('Recipe removed');
+    }
 
 }
 
@@ -2783,32 +2902,38 @@ function captureDraft() {
 
     const f = new FormData(form);
 
-    for (const k of [
-        'name',
-        'category',
-        'cuisine',
-        'summary',
-        'nutrition'
-    ]) {
+    const d = ui.draft;
 
-        ui.draft[k] = String(f.get(k) || '');
+    d.name = String(f.get('name') || '');
+    d.category = String(f.get('category') || '');
+    d.cuisine = String(f.get('cuisine') || '');
 
-    }
+    d.summary = [
+        f.get('prep-time'),
+        f.get('servings'),
+        f.get('difficulty')
+    ].join(' Â· ');
 
-    ui.draft.ingredients = ui.draft.ingredients.map(
+    d.ingredients = d.ingredients.map((_, i) => [
 
-        (_, i) => String(f.get('ingredient-' + i) || '')
+        f.get('ingredient-qty-' + i),
+        f.get('ingredient-unit-' + i),
+        f.get('ingredient-name-' + i)
 
-    );
+    ].join(' Â· '));
 
-    ui.draft.steps = ui.draft.steps.map(
-
+    d.steps = d.steps.map(
         (_, i) => String(f.get('step-' + i) || '')
-
     );
+
+    d.nutrition = [
+        f.get('calories'),
+        f.get('protein'),
+        f.get('carbs'),
+        f.get('fat')
+    ].join(' Â· ');
 
 }
-
 function captureFilters() {
 
     const form = document.getElementById('filter-form');
@@ -2848,57 +2973,113 @@ function captureProfile() {
 
 // ==================== MEAL REMINDERS ====================
 
-function showReminders() {
+async function loadReminders() {
+    const uid = firebaseAuth.currentUser.uid;
+    const data = await apiRequest("/reminders/" + uid);
 
-    modal(
-
-        'Meal reminders',
-
-        state.reminders.map((r, i) => `
-
-            <label class="check-line">
-
-                <input type="checkbox"
-                    name="on-${i}"
-                    ${r.on ? 'checked' : ''}>
-
-                <span>${r.meal} ${r.time}</span>
-
-            </label>
-
-        `).join('') +
-
-        `<p class="muted">
-
-            These are saved reminder preferences.
-            Background notifications require a service integration.
-
-        </p>`,
-
-        f => {
-
-            state.reminders.forEach((r, i) => {
-
-                r.on = f.has('on-' + i);
-
-            });
-
-            save();
-
-            render();
-
-            toast('Reminder preferences saved');
-
-        }
-
-    );
-
+    state.reminders = data.map(r => ({
+        id: r.id,
+        meal: r.meal_type,
+        time: r.time,
+        on: r.enabled
+    }));
 }
 
+function showReminders() {
+    modal(
+        "Meal reminders",
+
+        select("Meal", "meal", meals, "Breakfast") +
+        field("Time", "time", "", "08:00", "time") +
+        select("Status", "status", ["On", "Off"], "On"),
+
+        async f => {
+            try {
+                const uid = firebaseAuth.currentUser.uid;
+                const meal = f.get("meal");
+
+                const old = state.reminders.find(
+                    r => r.meal === meal
+                );
+
+                const path = "/reminders/" + uid;
+
+                await apiRequest(
+                    old ? path + "/" + old.id : path,
+                    old ? "PUT" : "POST",
+                    {
+                        meal_type: meal,
+                        time: f.get("time"),
+                        enabled: f.get("status") === "On"
+                    }
+                );
+
+                await loadReminders();
+                render();
+                toast("Reminder saved");
+
+            } catch (error) {
+                toast(error.message);
+            }
+        }
+    );
+}
+
+async function loadFoodLogs() {
+    const uid = firebaseAuth.currentUser.uid;
+    const date = new Date().toLocaleDateString("en-CA");
+
+    state.foodIntake = await apiRequest(
+        "/food-logs/" + uid + "?date=" + date
+    );
+}
+
+function logFood() {
+    modal(
+        "Log food",
+
+        select(
+            "Recipe",
+            "recipe",
+            state.recipes.map(r => r.name),
+            state.recipes[0]?.name
+        ) +
+        select("Meal", "meal", meals, "Lunch") +
+        field("Servings", "servings", "", "1", "number"),
+
+        async f => {
+            try {
+                const uid = firebaseAuth.currentUser.uid;
+
+                const recipe = state.recipes.find(
+                    r => r.name === f.get("recipe")
+                );
+
+                await apiRequest(
+                    "/food-logs/" + uid,
+                    "POST",
+                    {
+                        recipe_id: recipe.id,
+                        date: new Date().toLocaleDateString("en-CA"),
+                        meal_type: f.get("meal"),
+                        servings: Number(f.get("servings"))
+                    }
+                );
+
+                await loadFoodLogs();
+                render();
+                toast("Food logged successfully");
+
+            } catch (error) {
+                toast(error.message);
+            }
+        }
+    );
+}
 
 // ==================== CLICK EVENT HANDLERS ====================
 
-document.addEventListener('click', ev => {
+document.addEventListener('click', async ev => {
 
     const b = ev.target.closest('[data-action]');
 
@@ -2935,32 +3116,77 @@ document.addEventListener('click', ev => {
 
         case 'forgot':
 
-            notice(
-                'Forgot password?',
-                'Password reset requires a connected authentication service.'
-            );
+    const email = document.querySelector(
+        '#auth-form input[name="email"]'
+    ).value.trim();
 
-            break;
+    if (!email) {
 
+        toast('Please enter your email address');
+
+        break;
+
+    }
+
+    try {
+
+        await sendPasswordResetEmail(firebaseAuth, email);
+
+        toast('Password reset email sent');
+
+    } catch (error) {
+
+        toast(error.message);
+
+    }
+
+    break;
 
         case 'google':
 
-            notice(
-                'Continue with Google',
-                'Connect Google OAuth to enable this sign-in option.'
-            );
+    try {
 
-            break;
+        const result = await signInWithPopup(
+            firebaseAuth, googleProvider
+        );
 
+        state.profile.name = result.user.displayName || '';
+        state.profile.email = result.user.email;
 
-        case 'logout':
+        go('discover');
 
-            go('login');
+        toast('Google login successful');
 
-            break;
+    } catch (error) {
 
+        toast(error.message);
+
+    }
+
+    break;
 
         case 'menu':
+            case 'logout':
+
+    try {
+
+        await signOut(firebaseAuth);
+
+        if (dialog.open) {
+            dialog.close();
+        }
+
+        go('login');
+
+        toast('Logged out successfully');
+
+    } catch (error) {
+
+        toast(error.message);
+
+    }
+
+    break;
 
             modal(
 
@@ -2986,12 +3212,13 @@ document.addEventListener('click', ev => {
 
                     </a>
 
-                    <a href="#/login"
-                        data-action="close-modal">
+                    <button type="button"
+    class="text-button"
+    data-action="logout">
 
-                        Log out
+    Log out
 
-                    </a>
+</button>
 
                 </div>`,
 
@@ -3009,7 +3236,9 @@ document.addEventListener('click', ev => {
             dialog.close();
 
             break;
-
+        case 'log-food':
+            logFood();
+            break;
 
         case 'reminders':
 
@@ -3066,10 +3295,6 @@ document.addEventListener('click', ev => {
 
                         ui.ingredients.push(x);
 
-                        ui.ingredientSearch = false;
-
-                        ui.aiRecipeIds = null;
-
                     }
 
                     render();
@@ -3085,10 +3310,6 @@ document.addEventListener('click', ev => {
 
             ui.ingredients = ui.ingredients.filter(x => x !== v);
 
-            ui.ingredientSearch = false;
-
-            ui.aiRecipeIds = null;
-
             render();
 
             break;
@@ -3103,25 +3324,42 @@ document.addEventListener('click', ev => {
     break;
 
 
-        case 'favorite':
+        case 'favorite': {
 
-            state.favorites = toggle(state.favorites, id);
+    try {
 
-            save();
+        const uid = firebaseAuth.currentUser.uid;
 
-            render();
+        const isFavorite = state.favorites.includes(id);
 
-            toast(
+        await apiRequest(
+            "/users/" + uid + "/favorites/" + id,
+            isFavorite ? "DELETE" : "POST"
+        );
 
-                state.favorites.includes(id)
-
-                    ? 'Saved to favorites'
-
-                    : 'Removed from favorites'
-
-            );
-
+        if (firebaseAuth.currentUser?.uid !== uid) {
             break;
+        }
+
+        state.favorites = toggle(state.favorites, id);
+
+        save();
+        render();
+
+        toast(
+            isFavorite
+                ? 'Removed from favorites'
+                : 'Saved to favorites'
+        );
+
+    } catch (error) {
+
+        toast(error.message);
+
+    }
+
+    break;
+}
 
 
         case 'servings-minus':
@@ -3266,7 +3504,7 @@ document.addEventListener('click', ev => {
                 field(
                     'Item',
                     'item',
-                    'e.g. Tomatoes — 1 kg',
+                    'e.g. Tomatoes â€” 1 kg',
                     '',
                     'text',
                     true
@@ -3423,40 +3661,102 @@ document.addEventListener('click', ev => {
 
             notice(
                 'Review report',
-                x.item + ' — ' + x.reason +
+                x.item + ' â€” ' + x.reason +
                     ' (reported by ' + x.by + ')'
             );
 
             break;
 
         }
+        case 'add-category':
+case 'edit-category':
 
+    modal(
+        "Category",
+        field(
+            "Category name",
+            "name",
+            "Enter category",
+            state.adminCategories?.find(c => c.id === id)?.name || ""
+        ),
+
+        async f => {
+            try {
+                await apiRequest(
+                    a === 'edit-category'
+                        ? "/admin/categories/" + id
+                        : "/admin/categories",
+                    a === 'edit-category' ? "PUT" : "POST",
+                    {name: f.get("name")}
+                );
+
+                await loadAdminData();
+                toast("Category saved");
+
+            } catch (error) {
+                toast(error.message);
+            }
+        }
+    );
+
+    break;
+
+case 'delete-category':
+case 'delete-user':
+
+    modal(
+        "Confirm deletion",
+        "<p>Are you sure you want to delete this database record?</p>",
+
+        async () => {
+            try {
+                await apiRequest(
+                    a === 'delete-category'
+                        ? "/admin/categories/" + id
+                        : "/admin/users/" + id,
+                    "DELETE"
+                );
+
+                await loadAdminData();
+                toast("Deleted successfully");
+
+            } catch (error) {
+                toast(error.message);
+            }
+        },
+
+        "Delete"
+    );
+
+    break;
 
         case 'resolve-report':
 
-            modal(
+    modal(
+        'Resolve report',
+        '<p>Mark this report as resolved?</p>',
 
-                'Resolve report',
+        async () => {
+            try {
+                const report = state.reports[Number(v)];
 
-                '<p>Mark this demo report as resolved?</p>',
+                await apiRequest(
+                    "/admin/reports/" + report.id + "/resolve",
+                    "PUT"
+                );
 
-                () => {
+                await loadAdminData();
+                toast("Report resolved");
 
-                    state.reports.splice(Number(v), 1);
+            } catch (error) {
+                toast(error.message);
+            }
+        },
 
-                    save();
+        'Confirm'
+    );
 
-                    render();
-
-                    toast('Report resolved');
-
-                },
-
-                'Confirm'
-
-            );
-
-            break;
+    break;
 
 
         case 'admin-delete':
@@ -3482,7 +3782,7 @@ document.addEventListener('click', ev => {
 
 // ==================== FORM SUBMISSION ====================
 
-document.addEventListener('submit', ev => {
+document.addEventListener('submit', async ev => {
 
     const f = ev.target;
 
@@ -3495,23 +3795,53 @@ document.addEventListener('submit', ev => {
 
     // Demo authentication
 
-    if (f.id === 'auth-form') {
+    // Firebase authentication
 
-        state.profile.email = String(data.get('email'));
+if (f.id === 'auth-form') {
 
-        if (data.get('name')) {
+    const email = String(data.get('email')).trim();
+    const password = String(data.get('password'));
+    const name = String(data.get('name') || '').trim();
 
-            state.profile.name = String(data.get('name'));
+    try {
+
+        let result;
+
+        if (ui.auth === 'Register') {
+
+            result = await createUserWithEmailAndPassword(
+                firebaseAuth, email, password
+            );
+
+            await updateProfile(result.user, {
+                displayName: name
+            });
+
+            toast('Registration successful');
+
+        } else {
+
+            result = await signInWithEmailAndPassword(
+                firebaseAuth, email, password
+            );
+
+            toast('Login successful');
 
         }
 
-        save();
+        state.profile.name = result.user.displayName || '';
+        state.profile.email = result.user.email;
 
         go('discover');
 
-        toast('Demo session started');
+    } catch (error) {
+
+        toast(error.message);
 
     }
+
+    return;
+}
 
 
     // Recipe filters
@@ -3531,52 +3861,71 @@ document.addEventListener('submit', ev => {
 
     if (f.id === 'profile-form') {
 
-        captureProfile();
+    captureProfile();
+
+    try {
+
+        await saveUserProfile();
+
+        state.profile.email = firebaseAuth.currentUser.email;
 
         save();
+        render();
 
-        toast('Profile saved');
+        toast('Profile saved successfully');
+
+    } catch (error) {
+
+        toast(error.message);
 
     }
+
+}
 
 
     // Recipe ratings and reviews
 
     if (f.id === 'review-form') {
 
-        if (!ui.stars) {
+    if (!ui.stars) {
+        toast('Choose a rating first');
+        return;
+    }
 
-            toast('Choose a rating first');
+    const r = getRecipe(route().split('/')[1]);
 
-            return;
+    try {
 
-        }
+        const uid = firebaseAuth.currentUser.uid;
 
-        const r = getRecipe(route().split('/')[1]);
+        await apiRequest(
+            "/recipes/" + r.id + "/reviews",
+            "POST",
+            {
+                user_id: uid,
+                rating: ui.stars,
+                text: String(data.get('review')).trim()
+            }
+        );
 
-        r.reviews ??= [];
+        if (firebaseAuth.currentUser?.uid !== uid) return;
 
-        r.reviews.push({
-
-            name: state.profile.name || 'You',
-
-            rating: ui.stars,
-
-            text: String(data.get('review')).trim()
-
-        });
-
-        r.reviewCount = (r.reviewCount || 0) + 1;
+        await loadRecipes();
 
         ui.stars = 0;
 
         save();
-
         render();
 
-        toast('Review posted');
+        toast('Review posted successfully');
+
+    } catch (error) {
+
+        toast(error.message);
 
     }
+
+}
 
 
     // Create or edit recipe
@@ -3587,7 +3936,7 @@ document.addEventListener('submit', ev => {
 
         const d = ui.draft;
 
-        const summary = d.summary.split('·')
+        const summary = d.summary.split('Â·')
             .map(x => x.trim());
 
         const time = parseInt(summary[0]) || 30;
@@ -3598,7 +3947,7 @@ document.addEventListener('submit', ev => {
 
         const [calories, protein, carbs, fat] =
 
-            d.nutrition.split('·').map(x =>
+            d.nutrition.split('Â·').map(x =>
 
                 x.trim() === ''
 
@@ -3614,7 +3963,7 @@ document.addEventListener('submit', ev => {
 
             .map(x => {
 
-                const parts = x.split('·')
+                const parts = x.split('Â·')
                     .map(v => v.trim());
 
                 const qty = Number.parseFloat(parts[0]);
@@ -3708,37 +4057,38 @@ document.addEventListener('submit', ev => {
 
         }
 
-        if (old) {
+        if (ingredients.some(i => !Number.isFinite(i.qty) || i.qty <= 0)) {
+    toast('Enter a valid quantity for every ingredient');
+    return;
+}
 
-            state.recipes = state.recipes.map(x =>
+try {
 
-                x.id === old.id ? recipe : x
+    const uid = firebaseAuth.currentUser.uid;
 
-            );
+    const result = await apiRequest(
+        old ? "/recipes/" + old.id : "/recipes/",
+        old ? "PUT" : "POST",
+        recipe
+    );
 
-            state.plan = state.plan.map(day =>
+    if (firebaseAuth.currentUser?.uid !== uid) return;
 
-                day.map(n =>
+    await loadRecipes();
 
-                    n === old.name ? recipe.name : n
+    save();
 
-                )
+    ui.draft = null;
 
-            );
+    go('recipe/' + (old ? old.id : result.id));
 
-        } else {
+    toast(old ? 'Recipe updated' : 'Recipe published');
 
-            state.recipes.push(recipe);
+} catch (error) {
 
-        }
+    toast(error.message);
 
-        save();
-
-        ui.draft = null;
-
-        go('recipe/' + recipe.id);
-
-        toast(old ? 'Recipe updated' : 'Recipe published');
+}
 
     }
 
@@ -3918,12 +4268,6 @@ document.addEventListener('error', ev => {
 
         img.alt = 'Recipe photo unavailable';
 
-        img.closest?.(
-            '.recipe-card, .mobile-card, section.stack'
-        )?.querySelector(
-            '.recipe-image-credit'
-        )?.remove();
-
     } else {
 
         img.hidden = true;
@@ -3965,288 +4309,62 @@ window.addEventListener(
 
 // ==================== START APPLICATION ====================
 
-render();
-// ==================== AI IMAGE STATUS ====================
+onAuthStateChanged(firebaseAuth, async user => {
 
-function aiImageStatusText(recipe) {
+    if (user) {
 
-    if (recipe.imageStatus === "ready") {
-        return "AI-generated food illustration";
-    }
+        loadUserData(user.uid);
 
-    if (recipe.imageStatus === "failed") {
-        return "Image generation unavailable";
-    }
+        state.profile.name = user.displayName || '';
+        state.profile.email = user.email || '';
 
-    if (recipe.imageStatus === "generating") {
-        return "AI image is generating...";
-    }
+        try {
 
-    return "Image generation queued...";
-}
+            const token = await user.getIdToken();
 
-// Preserve existing image credits
-
-const originalRecipeImageCredit = recipeImageCredit;
-
-recipeImageCredit = function (recipe) {
-
-    if (
-
-        recipe.generated &&
-
-        !recipe.imageJobId &&
-
-        !recipe.photo
-
-    ) {
-
-        return `
-            <small class="muted">
-                No confirmed image for this dish
-            </small>
-        `;
-
-    }
-
-    if (recipe.imageJobId) {
-
-        return `
-            <small class="muted"
-                data-ai-image-id="${e(recipe.id)}">
-
-                ${e(aiImageStatusText(recipe))}
-
-            </small>
-        `;
-    }
-
-    return originalRecipeImageCredit(recipe);
-
-};
-
-// ==================== UPDATE RECIPE IMAGE ====================
-
-function updateGeneratedImageElements(recipe) {
-
-    // Update desktop, mobile and favorite recipe cards
-
-    document
-        .querySelectorAll('a[href^="#/recipe/"] img')
-        .forEach(img => {
-
-            const link = img.closest("a");
-
-            if (
-                link &&
-                link.getAttribute("href") ===
-                    "#/recipe/" + recipe.id &&
-                recipe.photo
-            ) {
-
-                img.src = recipe.photo;
-
-                img.alt = "AI-generated illustration of " +
-                    recipe.name;
-
-            }
-
-        });
-
-    // Update recipe details page
-
-    if (
-        route() === "recipe/" + recipe.id &&
-        recipe.photo
-    ) {
-
-        const detailImage = document.querySelector(
-            ".photo.detail img"
-        );
-
-        if (detailImage) {
-
-            detailImage.src = recipe.photo;
-
-            detailImage.alt =
-                "AI-generated illustration of " + recipe.name;
-
-        }
-
-    }
-
-    // Update image generation status
-
-    document
-        .querySelectorAll("[data-ai-image-id]")
-        .forEach(element => {
-
-            if (
-                element.dataset.aiImageId === recipe.id
-            ) {
-
-                element.textContent =
-                    aiImageStatusText(recipe);
-
-            }
-
-        });
-
-}
-
-// ==================== CHECK IMAGE GENERATION ====================
-
-let checkingGeneratedImages = false;
-
-async function checkGeneratedImages() {
-
-    if (checkingGeneratedImages) return;
-
-    const pendingRecipes = state.recipes.filter(recipe =>
-
-        recipe.imageJobId &&
-
-        (
-            recipe.imageStatus === "pending" ||
-
-            recipe.imageStatus === "generating"
-        )
-
-    );
-
-    if (pendingRecipes.length === 0) {
-        return;
-    }
-
-    checkingGeneratedImages = true;
-
-    let changed = false;
-
-    try {
-
-        await Promise.all(
-
-            pendingRecipes.map(async recipe => {
-
-                try {
-
-                    const response = await fetch(
-
-                        "/api/recipe-image/" +
-
-                        encodeURIComponent(recipe.imageJobId),
-
-                        {
-                            cache: "no-store"
-                        }
-
-                    );
-
-                    if (!response.ok) return;
-
-                    const data = await response.json();
-
-                    // Image successfully generated
-
-                    if (
-
-                        data.status === "ready" &&
-
-                        typeof data.photo === "string" &&
-
-                        data.photo.startsWith(
-
-                            "/generated-images/" +
-
-                            recipe.imageJobId +
-
-                            "."
-
-                        ) &&
-
-                        /^\/generated-images\/[a-f0-9]{32}\.(jpg|png|webp)$/
-                            .test(data.photo)
-
-                    ) {
-
-                        recipe.photo = data.photo;
-
-                        recipe.imageStatus = "ready";
-
-                        recipe.imageProvider = "Pollinations AI";
-
-                        recipe.imageCredit = null;
-
-                        changed = true;
-
-                        updateGeneratedImageElements(recipe);
-
-                    } else if (
-
-                        data.status === "failed"
-
-                    ) {
-
-                        recipe.imageStatus = "failed";
-
-                        changed = true;
-
-                        updateGeneratedImageElements(recipe);
-
-                    } else if (
-
-                        data.status === "generating" &&
-
-                        recipe.imageStatus !== "generating"
-
-                    ) {
-
-                        recipe.imageStatus = "generating";
-
-                        changed = true;
-
-                        updateGeneratedImageElements(recipe);
-
+            const response = await fetch(
+                "https://mealmate-backend-8bok.onrender.com/auth/sync",
+                {
+                    method: "POST",
+                    headers: {
+                        Authorization: "Bearer " + token
                     }
-
-                } catch (error) {
-
-                    console.error(
-
-                        "Image status check failed:",
-
-                        error.message
-
-                    );
-
                 }
+            );
 
-            })
+            if (!response.ok) {
+                throw new Error("Profile sync failed");
+            }
 
-        );
+            console.log("User synced with MongoDB");
+            await loadRecipes();
+            await loadUserProfile();
+            await loadMealPlan();
+            await loadReminders();
+            await loadFoodLogs();
 
-        if (changed) {
+        } catch (error) {
 
-            save();
+            console.error("User sync failed:", error);
 
         }
 
-    } finally {
+        if (firebaseAuth.currentUser?.uid !== user.uid) {
+            return;
+        }
 
-        checkingGeneratedImages = false;
+        if (route() === 'login') {
+            go('discover');
+        } else {
+            render();
+        }
+
+    } else {
+
+        state = clone(defaults);
+
+        go('login');
 
     }
 
-}
-
-// Check image generation status every 5 seconds
-
-setInterval(checkGeneratedImages, 5000);
-
-// Check any previously queued images
-
-checkGeneratedImages();
-
-// Refresh existing UI
-
-render();
+});

@@ -187,7 +187,7 @@ const ui = {
     filters: {
         time: 'Under 30 min',
         difficulty: 'Easy',
-        calories: '200 â€“ 600 kcal',
+        calories: '200 – 600 kcal',
         diets: ['Vegetarian']
     },
     filtersApplied: false,
@@ -278,7 +278,7 @@ const select = (label, name, options, value) => `
             ${options.map(o => `
                 <option value="${e(o)}"
                     ${o === value ? 'selected' : ''}>
-                    ${e(o)} â–¾
+                    ${e(o)} ▾
                 </option>
             `).join('')}
         </select>
@@ -359,7 +359,7 @@ function recipeImageCredit(recipe) {
                 ${e(credit.title)}
             </a>
 
-            by ${e(credit.creator)} Â·
+            by ${e(credit.creator)} ·
 
             <a href="${e(licenseUrl)}"
                target="_blank"
@@ -368,7 +368,7 @@ function recipeImageCredit(recipe) {
                 ${e(credit.licenseVersion || "")}
             </a>
 
-            Â· Openverse
+            · Openverse
         </small>
     `;
 }
@@ -381,7 +381,7 @@ const photo = (
     <img
         src="${e(src || fallbackPhoto)}"
         alt="${e(src === fallbackPhoto
-            ? 'No photo available â€” ' + label
+            ? 'No photo available — ' + label
             : label)}"
         data-fallback="true"
         decoding="async"
@@ -418,7 +418,7 @@ function nav() {
 
     return `
 <header class="topbar">
-    <a class="brand" href="#/discover">ðŸ¥— MealMate</a>
+    <a class="brand" href="#/discover">🥗 MealMate</a>
 
     <nav class="desktop-nav" aria-label="Main navigation">
         ${navItems.map(([label, p]) => `
@@ -432,9 +432,9 @@ function nav() {
         <span>
             <button class="nav-button"
                 data-action="reminders">
-                ðŸ”” Reminders
+                🔔 Reminders
             </button>
-            Â·
+            ·
             <button class="nav-button"
                 data-action="logout">
                 Log out
@@ -444,16 +444,16 @@ function nav() {
 </header>
 
 <header class="mobile-top">
-    <a class="brand" href="#/discover">ðŸ¥— MealMate</a>
+    <a class="brand" href="#/discover">🥗 MealMate</a>
 
     <div class="mobile-actions">
         <button class="nav-button"
             aria-label="Meal reminders"
-            data-action="reminders">ðŸ””</button>
+            data-action="reminders">🔔</button>
 
         <button class="nav-button"
             aria-label="Menu"
-            data-action="menu">â˜°</button>
+            data-action="menu">☰</button>
     </div>
 </header>`;
 }
@@ -507,15 +507,15 @@ ${recipeImageCredit(r)}
     </h3>
 
     <p class="muted">
-        ${r.time} min Â· ${e(r.difficulty)}
+        ${r.time} min · ${e(r.difficulty)}
         ${favoriteSection || r.calories == null
             ? ''
-            : ' Â· ' + r.calories + ' kcal'}
+            : ' · ' + r.calories + ' kcal'}
     </p>
 
     <div class="rating-row">
 
-        <span>â˜… ${r.rating || 'New'}</span>
+        <span>★ ${r.rating || 'New'}</span>
 
         <button type="button"
             class="text-button"
@@ -523,7 +523,7 @@ ${recipeImageCredit(r)}
             data-id="${e(r.id)}"
             aria-label="${saved ? 'Remove from' : 'Add to'} favorites"
             aria-pressed="${saved}">
-            â™¡ Save
+            ♡ Save
         </button>
 
     </div>
@@ -585,7 +585,7 @@ function auth() {
             ${field(
                 'Password',
                 'password',
-                'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢',
+                '••••••••',
                 '',
                 'password',
                 true
@@ -983,7 +983,7 @@ function recommendationHeading() {
 
         ? 'Matching recipes'
 
-        : 'âœ¨ Recommended for you (AI) â€” based on your ingredients and history';
+        : '✨ Recommended for you (AI) — based on your ingredients and history';
 
 }
 
@@ -1253,9 +1253,9 @@ function discoverCards() {
             ? 30
             : r.time} min
 
-        Â· ${e(r.difficulty)}
+        · ${e(r.difficulty)}
 
-        Â· â˜… ${r.rating}
+        · ★ ${r.rating}
     </p>
 
     <a href="#/recipe/${e(r.id)}">
@@ -1277,7 +1277,7 @@ function discover() {
     return page(`
 
 ${head(
-    'Whatâ€™s cooking today?',
+    'What’s cooking today?',
     'Search by name, ingredient, cuisine or category',
     'discover-heading'
 )}
@@ -1289,8 +1289,8 @@ ${head(
     <input id="recipe-search"
         aria-label="Search recipes"
         value="${e(ui.query)}"
-        placeholder="ðŸ” Try â€œpaneerâ€, â€œItalianâ€, â€œdinnerâ€â€¦"
-        data-mobile-placeholder="ðŸ” Recipes or ingredients">
+        placeholder="🔍 Try “paneer”, “Italian”, “dinner”…"
+        data-mobile-placeholder="🔍 Recipes or ingredients">
 
 </label>
 
@@ -1333,7 +1333,7 @@ ${head(
                 'Calories',
                 'calories',
                 [
-                    '200 â€“ 600 kcal',
+                    '200 – 600 kcal',
                     'Under 200 kcal',
                     'Over 600 kcal',
                     'Any'
@@ -1378,7 +1378,7 @@ ${head(
 
                     ${ui.ingredients.map(x =>
 
-                        chip(x + ' Ã—', 'remove-ingredient', false, x)
+                        chip(x + ' ×', 'remove-ingredient', false, x)
 
                     ).join('')}
 
@@ -1444,8 +1444,8 @@ function detail(r) {
 
 ${head(
     r.title || r.name,
-    `â˜… ${r.rating || 'New'} (${r.reviewCount || reviews.length} reviews)
-    Â· ${r.time} min Â· ${r.difficulty} Â· ${r.diets.join(', ')}`
+    `★ ${r.rating || 'New'} (${r.reviewCount || reviews.length} reviews)
+    · ${r.time} min · ${r.difficulty} · ${r.diets.join(', ')}`
 )}
 
 <div class="grid details-grid">
@@ -1483,10 +1483,10 @@ ${head(
                     <p>
                         ${e(x.name)}
 
-                        ${'â˜…'.repeat(x.rating) +
-                          'â˜†'.repeat(5 - x.rating)}
+                        ${'★'.repeat(x.rating) +
+                          '☆'.repeat(5 - x.rating)}
 
-                        â€œ${e(x.text)}â€
+                        “${e(x.text)}”
                     </p>
 
                 `).join('')}
@@ -1512,7 +1512,7 @@ ${head(
                                     data-value="${n}"
                                     aria-label="${n} stars">
 
-                                    ${n <= ui.stars ? 'â˜…' : 'â˜†'}
+                                    ${n <= ui.stars ? '★' : '☆'}
 
                                 </button>
 
@@ -1523,7 +1523,7 @@ ${head(
                     </span>
 
                     <input name="review"
-                        placeholder="Share your experienceâ€¦"
+                        placeholder="Share your experience…"
                         required>
 
                 </label>
@@ -1546,7 +1546,7 @@ ${head(
 
             <div class="chips">
 
-                ${chip('âˆ’', 'servings-minus')}
+                ${chip('−', 'servings-minus')}
 
                 ${chip(servings + ' servings', 'noop', true)}
 
@@ -1571,7 +1571,7 @@ ${head(
                             ${e(i.name)}
 
                             ${i.qty != null
-                                ? ' â€” ' +
+                                ? ' — ' +
                                     number(i.qty * servings / r.servings) +
                                     ' ' + e(i.unit)
                                 : ''}
@@ -1619,7 +1619,7 @@ ${head(
         ${button('Add to meal plan', 'add-plan', true, true)}
 
         ${button(
-            'â™¡ Save to favorites',
+            '♡ Save to favorites',
             'favorite',
             false,
             true,
@@ -1631,7 +1631,7 @@ ${head(
             <button class="text-button"
                 data-action="edit-recipe">Edit</button>
 
-            Â·
+            ·
 
             <button class="text-button"
                 data-action="delete-recipe">
@@ -1719,13 +1719,13 @@ ${head('Meal calendar', 'Current week')}
 
     <article class="card">
 
-        <h3>Todayâ€™s intake</h3>
+        <h3>Today’s intake</h3>
 
 <div class="lines muted">
-    <p>Calories: ${state.foodIntake?.total_nutrition?.calories ?? 'â€”'} kcal</p>
-    <p>Protein: ${state.foodIntake?.total_nutrition?.protein ?? 'â€”'} g</p>
-    <p>Carbs: ${state.foodIntake?.total_nutrition?.carbs ?? 'â€”'} g</p>
-    <p>Fat: ${state.foodIntake?.total_nutrition?.fat ?? 'â€”'} g</p>
+    <p>Calories: ${state.foodIntake?.total_nutrition?.calories ?? '—'} kcal</p>
+    <p>Protein: ${state.foodIntake?.total_nutrition?.protein ?? '—'} g</p>
+    <p>Carbs: ${state.foodIntake?.total_nutrition?.carbs ?? '—'} g</p>
+    <p>Fat: ${state.foodIntake?.total_nutrition?.fat ?? '—'} g</p>
 </div>
 
 ${button('Log food', 'log-food', true, true)}
@@ -1743,7 +1743,7 @@ ${button('Log food', 'log-food', true, true)}
                 <button class="text-button"
                     data-action="reminders">
 
-                    ${r.meal} ${r.time} â€” ${r.on ? 'On' : 'Off'}
+                    ${r.meal} ${r.time} — ${r.on ? 'On' : 'Off'}
 
                 </button>
 
@@ -1785,7 +1785,7 @@ function shopping() {
 
 ${head(
     'Shopping list',
-    'Generated from this weekâ€™s meal plan'
+    'Generated from this week’s meal plan'
 )}
 
 <div class="grid three shopping-grid">
@@ -1859,7 +1859,7 @@ function favorites() {
     return page(`
 
         <div class="heading">
-            <h1>â™¡ Favorite recipes</h1>
+            <h1>♡ Favorite recipes</h1>
         </div>
 
         <div class="grid recipe-grid">
@@ -1985,7 +1985,7 @@ ${head(
 
 <section class="profile-favorites">
 
-    <h2>â™¡ Favorite recipes</h2>
+    <h2>♡ Favorite recipes</h2>
 
     <div class="grid recipe-grid">
         ${favoritesCards()}
@@ -2012,14 +2012,14 @@ function initDraft(r) {
 
         cuisine: r.cuisine,
 
-        summary: `${r.time} min Â· ${r.servings} Â· ${r.difficulty}`,
+        summary: `${r.time} min · ${r.servings} · ${r.difficulty}`,
 
         photo: r.photo || '',
 
         ingredients: r.ingredients.map(i =>
             [i.qty, i.unit, i.name]
                 .filter(v => v !== '' && v != null)
-                .join(' Â· ')
+                .join(' · ')
         ),
 
         steps: [...r.steps],
@@ -2031,7 +2031,7 @@ function initDraft(r) {
             r.protein,
             r.carbs,
             r.fat
-        ].map(x => x ?? '').join(' Â· ')
+        ].map(x => x ?? '').join(' · ')
 
     } : {
 
@@ -2067,8 +2067,8 @@ function create(r = null) {
 
     const d = ui.draft;
 
-    const summary = d.summary.split('Â·').map(x => x.trim());
-    const nutrition = d.nutrition.split('Â·').map(x => x.trim());
+    const summary = d.summary.split('·').map(x => x.trim());
+    const nutrition = d.nutrition.split('·').map(x => x.trim());
 
     const numberField = (label, name, value, min, step, required = false) =>
         field(label, name, '', value, 'number', required)
@@ -2098,7 +2098,7 @@ function create(r = null) {
                         ? `<img src="${e(d.photo)}"
                             alt="Recipe photo"
                             data-fallback="true">`
-                        : 'ï¼‹ Upload photo'}
+                        : '＋ Upload photo'}
 
                     <input type="file"
                         id="photo-file"
@@ -2174,7 +2174,7 @@ function create(r = null) {
 
                 ${d.ingredients.map((v, i) => {
 
-                    const parts = v.split('Â·').map(x => x.trim());
+                    const parts = v.split('·').map(x => x.trim());
 
                     const qty = parts.length > 1 ? parts[0] : '';
 
@@ -2380,7 +2380,7 @@ function admin() {
                         Review
                     </button>
 
-                    Â·
+                    ·
 
                     <button class="text-button"
                         data-action="resolve-report"
@@ -2412,7 +2412,7 @@ function admin() {
                 ${e(r.name)}
             </a>
 
-            Â·
+            ·
 
             <button class="text-button"
                 data-action="admin-delete"
@@ -2446,7 +2446,7 @@ function admin() {
 
     contents = (state.adminUsers || []).map(u => `
         <p>
-            ${e(u.name)} â€” ${e(u.email)}
+            ${e(u.name)} — ${e(u.email)}
 
             ${u.id !== firebaseAuth.currentUser.uid
                 ? button('Delete profile', 'delete-user', false, false,
@@ -2614,7 +2614,7 @@ function updateSearchPlaceholder() {
 
             ? x.dataset.mobilePlaceholder
 
-            : 'ðŸ” Try â€œpaneerâ€, â€œItalianâ€, â€œdinnerâ€â€¦';
+            : '🔍 Try “paneer”, “Italian”, “dinner”…';
 
     }
 
@@ -2843,7 +2843,7 @@ async function generateShopping() {
             }
 
             state.shopping[group].push(
-                item.name + " â€” " +
+                item.name + " — " +
                 item.qty + " " + item.unit
             );
         }
@@ -2912,7 +2912,7 @@ function captureDraft() {
         f.get('prep-time'),
         f.get('servings'),
         f.get('difficulty')
-    ].join(' Â· ');
+    ].join(' · ');
 
     d.ingredients = d.ingredients.map((_, i) => [
 
@@ -2920,7 +2920,7 @@ function captureDraft() {
         f.get('ingredient-unit-' + i),
         f.get('ingredient-name-' + i)
 
-    ].join(' Â· '));
+    ].join(' · '));
 
     d.steps = d.steps.map(
         (_, i) => String(f.get('step-' + i) || '')
@@ -2931,7 +2931,7 @@ function captureDraft() {
         f.get('protein'),
         f.get('carbs'),
         f.get('fat')
-    ].join(' Â· ');
+    ].join(' · ');
 
 }
 function captureFilters() {
@@ -3504,7 +3504,7 @@ document.addEventListener('click', async ev => {
                 field(
                     'Item',
                     'item',
-                    'e.g. Tomatoes â€” 1 kg',
+                    'e.g. Tomatoes — 1 kg',
                     '',
                     'text',
                     true
@@ -3661,7 +3661,7 @@ document.addEventListener('click', async ev => {
 
             notice(
                 'Review report',
-                x.item + ' â€” ' + x.reason +
+                x.item + ' — ' + x.reason +
                     ' (reported by ' + x.by + ')'
             );
 
@@ -3936,7 +3936,7 @@ if (f.id === 'auth-form') {
 
         const d = ui.draft;
 
-        const summary = d.summary.split('Â·')
+        const summary = d.summary.split('·')
             .map(x => x.trim());
 
         const time = parseInt(summary[0]) || 30;
@@ -3947,7 +3947,7 @@ if (f.id === 'auth-form') {
 
         const [calories, protein, carbs, fat] =
 
-            d.nutrition.split('Â·').map(x =>
+            d.nutrition.split('·').map(x =>
 
                 x.trim() === ''
 
@@ -3963,7 +3963,7 @@ if (f.id === 'auth-form') {
 
             .map(x => {
 
-                const parts = x.split('Â·')
+                const parts = x.split('·')
                     .map(v => v.trim());
 
                 const qty = Number.parseFloat(parts[0]);

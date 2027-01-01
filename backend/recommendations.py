@@ -1,8 +1,13 @@
 import os
+import json
+
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
 from dotenv import load_dotenv
 from google import genai
 from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from firebase_auth import verify_user
 
 load_dotenv()
@@ -15,12 +20,87 @@ router = APIRouter(
 
 class RecommendationRequest(BaseModel):
     ingredients: list[str]
-    preferences: list[str] = []
-    allergies: list[str] = []
+    preferences: list[str] = Field(default_factory=list)
+    allergies: list[str] = Field(default_factory=list)
+    query: str = ""
+
+
+class Nutrition(BaseModel):
+    calories: float | None
+    protein: float | None
+    carbs: float | None
+    fat: float | None
+    fiber: float | None
+
+
+class SuggestedRecipe(BaseModel):
+    name: str
+    description: str
+    image_query: str
+    time: int
+    servings: int
+    difficulty: str
+    ingredients: list[str]
+    steps: list[str]
+    nutrition: Nutrition
+
+
+class RecipeResponse(BaseModel):
+    recipes: list[SuggestedRecipe]
+    note: str
+
+
+def find_recipe_photo(name):
+
+    try:
+        params = urlencode({
+            "q": name,
+            "page_size": 5,
+            "license": "cc0,pdm,by,by-sa"
+        })
+
+        request = Request(
+            "https://api.openverse.org/v1/images/?" + params,
+            headers={"User-Agent": "MealMate/1.0"}
+        )
+
+        with urlopen(request, timeout=5) as response:
+            data = json.load(response)
+
+        for image in data.get("results", []):
+
+            photo = image.get("thumbnail") or image.get("url")
+
+            if not photo or not photo.startswith("https://"):
+                continue
+
+            if not image.get("foreign_landing_url") or not image.get("license_url"):
+                continue
+
+            return {
+                "photo": photo,
+                "imageCredit": {
+                    "title": image.get("title", name),
+                    "creator": image.get("creator"),
+                    "source": image.get("foreign_landing_url"),
+                    "license": image.get("license"),
+                    "licenseUrl": image.get("license_url"),
+                    "licenseVersion": image.get("license_version")
+                }
+            }
+
+    except Exception:
+        print("Recipe photo unavailable")
+
+    return {
+        "photo": None,
+        "imageCredit": None
+    }
 
 
 @router.post("/api/generate-recipes")
 def generate_recipes(data: RecommendationRequest):
+
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
@@ -29,30 +109,64 @@ def generate_recipes(data: RecommendationRequest):
     client = genai.Client(api_key=api_key)
 
     prompt = f"""
-    Suggest 3 recipes based on these details:
+    Suggest up to 3 practical recipes.
 
-    Ingredients: {data.ingredients}
+    Requested dish: {data.query}
+    Available ingredients: {data.ingredients}
     Preferences: {data.preferences}
     Allergies: {data.allergies}
 
-    Avoid ingredients that conflict with allergies
-    and dietary preferences.
+    Use the requested dish when possible.
 
-    Provide recipe name, ingredients, preparation
-    steps, cooking time and servings.
+    Avoid ingredients that conflict with allergies
+    and dietary requirements.
+
+    If dietary requirements conflict with the available
+    ingredients, explain the conflict in the note
+    instead of suggesting unsuitable recipes.
+
+    Mention any additional ingredients needed.
+
+    Include complete ingredient quantities,
+    cooking instructions, total preparation and cooking
+    time in minutes, servings and difficulty.
+
+    Provide estimated nutrition per serving:
+    calories in kcal, protein, carbs, fat and fiber in grams.
+    Use null when an estimate is unavailable.
+
+    Provide a short dish name as image_query,
+    suitable for searching food photographs.
+
+    Do not generate image URLs.
     """
 
     try:
+
         response = client.models.generate_content(
             model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
-            contents=prompt
+            contents=prompt,
+            config={
+                "response_mime_type": "application/json",
+                "response_schema": RecipeResponse
+            }
         )
 
-        return {"recommendations": response.text}
+        result = RecipeResponse.model_validate_json(
+            response.text
+        ).model_dump()
 
-    except Exception as e:
-        print("Gemini error:", type(e).__name__)
-        print("Status:", getattr(e, "code", "Unknown"))
-        print("Message:", getattr(e, "message", "Unavailable"))
+        result["recipes"] = result["recipes"][:3]
+
+        for recipe in result["recipes"]:
+            recipe.update(
+                find_recipe_photo(recipe["image_query"])
+            )
+
+        return result
+
+    except Exception as error:
+
+        print("Gemini error:", type(error).__name__)
 
         raise HTTPException(502, "Gemini request failed")

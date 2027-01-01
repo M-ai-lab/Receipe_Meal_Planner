@@ -1014,18 +1014,25 @@ function recordRecipeView(id) {
 
 // ==================== SEARCH AND AI INTEGRATION ====================
 async function generateAIRecipes() {
-    if (!ui.ingredients.length) {
-        toast("Please add ingredients");
+
+    if (!ui.ingredients.length && !ui.query.trim()) {
+        toast("Enter a recipe name or ingredients");
         return;
     }
 
-    toast("Generating recipes...");
+    if (ui.aiLoading) return;
+
+    ui.aiLoading = true;
+
+    toast("Generating AI recipes. Please wait...");
 
     try {
+
         const data = await apiRequest(
             "/api/generate-recipes",
             "POST",
             {
+                query: ui.query,
                 ingredients: ui.ingredients,
                 preferences: [
                     ...state.profile.diet,
@@ -1039,18 +1046,90 @@ async function generateAIRecipes() {
         );
 
         modal(
+
             "AI Recipe Recommendations",
-            `<div style="white-space: pre-wrap; max-height: 60vh; overflow-y: auto;">
-                ${e(data.recommendations)}
-            </div>
-            <p>Check ingredients and allergens before cooking.</p>`,
+
+            `<div style="max-height:65vh; overflow-y:auto;">
+
+                ${data.note ? `<p>${e(data.note)}</p>` : ''}
+
+                ${data.recipes.map(r => `
+
+                    <article class="card">
+
+                        ${photo(r.name, 'detail',
+                            r.photo || fallbackPhoto)}
+
+                        ${recipeImageCredit(r)}
+
+                        <h2>${e(r.name)}</h2>
+
+                        <p>${e(r.description)}</p>
+
+                        <p class="muted">
+                            ${r.time} min ·
+                            ${r.servings} servings ·
+                            ${e(r.difficulty)}
+                        </p>
+
+                        <h3>Ingredients</h3>
+
+                        <ul>
+                            ${r.ingredients.map(i =>
+                                `<li>${e(i)}</li>`
+                            ).join('')}
+                        </ul>
+
+                        <h3>Preparation steps</h3>
+
+                        <ol>
+                            ${r.steps.map(s =>
+                                `<li>${e(s)}</li>`
+                            ).join('')}
+                        </ol>
+
+                        <h3>Estimated nutrition per serving</h3>
+
+                        <div class="lines">
+
+                            <p>Calories: ${e(r.nutrition.calories ?? 'Not available')} kcal</p>
+
+                            <p>Protein: ${e(r.nutrition.protein ?? 'Not available')} g</p>
+
+                            <p>Carbohydrates: ${e(r.nutrition.carbs ?? 'Not available')} g</p>
+
+                            <p>Fat: ${e(r.nutrition.fat ?? 'Not available')} g</p>
+
+                            <p>Fiber: ${e(r.nutrition.fiber ?? 'Not available')} g</p>
+
+                        </div>
+
+                    </article>
+
+                `).join('')}
+
+                <p class="muted">
+                    Photos are illustrative. Nutrition values are AI
+                    estimates. Check ingredients and allergens independently.
+                </p>
+
+            </div>`,
+
             () => {},
             "Close"
+
         );
 
     } catch (error) {
+
         toast(error.message);
+
+    } finally {
+
+        ui.aiLoading = false;
+
     }
+
 }
 function matches() {
 

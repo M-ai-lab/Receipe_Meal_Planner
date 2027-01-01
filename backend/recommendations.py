@@ -206,14 +206,59 @@ def search_wikimedia(name):
 # Find a suitable recipe photo
 def find_recipe_photo(name):
 
-    try:
-        result = search_openverse(name)
+    api_key = os.getenv("UNSPLASH_ACCESS_KEY")
 
-        if result:
-            return result
+    if api_key:
+        try:
+            params = urlencode({
+                "query": name,
+                "per_page": 5,
+                "content_filter": "high"
+            })
 
-    except Exception as error:
-        print("Openverse image search:", str(error))
+            request = Request(
+                "https://api.unsplash.com/search/photos?" + params,
+                headers={
+                    "Authorization": "Client-ID " + api_key,
+                    "Accept-Version": "v1"
+                }
+            )
+
+            with urlopen(request, timeout=10) as response:
+                data = json.load(response)
+
+            for image in data.get("results", []):
+
+                photo = image.get("urls", {}).get("regular")
+                user = image.get("user", {})
+
+                if not photo:
+                    continue
+
+                creator_url = user.get("links", {}).get("html")
+                source = image.get("links", {}).get("html")
+
+                if not creator_url or not source:
+                    continue
+
+                referral = "?utm_source=mealmate&utm_medium=referral"
+
+                return {
+                    "photo": photo,
+                    "imageCredit": {
+                        "title": image.get("alt_description") or name,
+                        "creator": user.get("name"),
+                        "creatorUrl": creator_url + referral,
+                        "source": source + referral,
+                        "license": "Unsplash License",
+                        "licenseUrl": "https://unsplash.com/license",
+                        "licenseVersion": "",
+                        "provider": "Unsplash"
+                    }
+                }
+
+        except Exception as error:
+            print("Unsplash image search:", str(error))
 
     try:
         result = search_wikimedia(name)
@@ -230,7 +275,6 @@ def find_recipe_photo(name):
         "photo": None,
         "imageCredit": None
     }
-
 
 @router.post("/api/generate-recipes")
 def generate_recipes(data: RecommendationRequest):

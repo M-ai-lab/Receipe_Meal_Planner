@@ -338,6 +338,22 @@ function recipeImageCredit(recipe) {
         }
 
     };
+    if (credit.provider === "Unsplash") {
+    return `
+        <small class="muted">
+            Illustrative photo by
+            <a href="${e(safeLink(credit.creatorUrl))}"
+               target="_blank" rel="noopener noreferrer">
+                ${e(credit.creator)}
+            </a>
+            on
+            <a href="https://unsplash.com/?utm_source=mealmate&utm_medium=referral"
+               target="_blank" rel="noopener noreferrer">
+                Unsplash
+            </a>
+        </small>
+    `;
+}
 
     const source = safeLink(credit.source);
 

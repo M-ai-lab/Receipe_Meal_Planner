@@ -1,6 +1,8 @@
 import os
 import json
+import re
 
+from html import unescape
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -50,47 +52,179 @@ class RecipeResponse(BaseModel):
     note: str
 
 
-def find_recipe_photo(name):
+def get_json(url, params):
 
-    try:
-        params = urlencode({
+    request = Request(
+        url + "?" + urlencode(params),
+        headers={
+            "User-Agent": (
+                "MealMate/1.0 "
+                "(https://github.com/M-ai-lab/Receipe_Meal_Planner)"
+            ),
+            "Accept": "application/json"
+        }
+    )
+
+    with urlopen(request, timeout=6) as response:
+        return json.load(response)
+
+
+# Search Openverse
+def search_openverse(name):
+
+    data = get_json(
+        "https://api.openverse.org/v1/images/",
+        {
             "q": name,
             "page_size": 5,
             "license": "cc0,pdm,by,by-sa"
-        })
+        }
+    )
 
-        request = Request(
-            "https://api.openverse.org/v1/images/?" + params,
-            headers={"User-Agent": "MealMate/1.0"}
-        )
+    for image in data.get("results", []):
 
-        with urlopen(request, timeout=5) as response:
-            data = json.load(response)
+        photo = image.get("thumbnail") or image.get("url")
 
-        for image in data.get("results", []):
+        if not photo or not photo.startswith("https://"):
+            continue
 
-            photo = image.get("thumbnail") or image.get("url")
+        if not image.get("foreign_landing_url"):
+            continue
 
-            if not photo or not photo.startswith("https://"):
-                continue
+        if not image.get("license_url"):
+            continue
 
-            if not image.get("foreign_landing_url") or not image.get("license_url"):
-                continue
+        if image.get("license") in ("by", "by-sa") and not image.get("creator"):
+            continue
 
-            return {
-                "photo": photo,
-                "imageCredit": {
-                    "title": image.get("title", name),
-                    "creator": image.get("creator"),
-                    "source": image.get("foreign_landing_url"),
-                    "license": image.get("license"),
-                    "licenseUrl": image.get("license_url"),
-                    "licenseVersion": image.get("license_version")
-                }
+        return {
+            "photo": photo,
+            "imageCredit": {
+                "title": image.get("title") or name,
+                "creator": image.get("creator") or "Unknown",
+                "source": image.get("foreign_landing_url"),
+                "license": image.get("license"),
+                "licenseUrl": image.get("license_url"),
+                "licenseVersion": image.get("license_version"),
+                "provider": "Openverse"
             }
+        }
 
-    except Exception:
-        print("Recipe photo unavailable")
+    return None
+
+
+# Search Wikimedia Commons
+def search_wikimedia(name):
+
+    data = get_json(
+        "https://commons.wikimedia.org/w/api.php",
+        {
+            "action": "query",
+            "generator": "search",
+            "gsrsearch": name + " filetype:bitmap",
+            "gsrnamespace": 6,
+            "gsrlimit": 5,
+            "prop": "imageinfo",
+            "iiprop": "url|mime|extmetadata",
+            "iiurlwidth": 640,
+            "format": "json",
+            "formatversion": 2
+        }
+    )
+
+    pages = data.get("query", {}).get("pages", [])
+
+    for page in pages:
+
+        images = page.get("imageinfo", [])
+
+        if not images:
+            continue
+
+        image = images[0]
+
+        if image.get("mime") not in (
+            "image/jpeg", "image/png", "image/webp"
+        ):
+            continue
+
+        photo = image.get("thumburl") or image.get("url")
+
+        metadata = image.get("extmetadata", {})
+
+        license_name = metadata.get(
+            "LicenseShortName", {}
+        ).get("value", "")
+
+        license_url = metadata.get(
+            "LicenseUrl", {}
+        ).get("value", "")
+
+        creator = metadata.get(
+            "Artist", {}
+        ).get("value", "")
+
+        creator = unescape(
+            re.sub(r"<[^>]*>", "", creator)
+        ).strip()
+
+        if not photo or not photo.startswith("https://"):
+            continue
+
+        if not license_url.startswith((
+            "https://creativecommons.org/licenses/by/",
+            "https://creativecommons.org/licenses/by-sa/",
+            "https://creativecommons.org/publicdomain/",
+            "http://creativecommons.org/licenses/by/",
+            "http://creativecommons.org/licenses/by-sa/",
+            "http://creativecommons.org/publicdomain/"
+        )):
+            continue
+
+        if not image.get("descriptionurl"):
+            continue
+
+        if license_name.startswith("CC BY") and not creator:
+            continue
+
+        return {
+            "photo": photo,
+            "imageCredit": {
+                "title": page.get("title", name),
+                "creator": creator or "Unknown",
+                "source": image.get("descriptionurl"),
+                "license": license_name,
+                "licenseUrl": license_url,
+                "licenseVersion": "",
+                "provider": "Wikimedia Commons"
+            }
+        }
+
+    return None
+
+
+# Find a suitable recipe photo
+def find_recipe_photo(name):
+
+    try:
+        result = search_openverse(name)
+
+        if result:
+            return result
+
+    except Exception as error:
+        print("Openverse image search:", str(error))
+
+    try:
+        result = search_wikimedia(name)
+
+        if result:
+            return result
+
+    except Exception as error:
+        print("Wikimedia image search:", str(error))
+
+    print("No recipe photo found:", name)
 
     return {
         "photo": None,
@@ -104,7 +238,9 @@ def generate_recipes(data: RecommendationRequest):
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
-        raise HTTPException(500, "Gemini API key not configured")
+        raise HTTPException(
+            500, "Gemini API key not configured"
+        )
 
     client = genai.Client(api_key=api_key)
 
@@ -133,10 +269,17 @@ def generate_recipes(data: RecommendationRequest):
 
     Provide estimated nutrition per serving:
     calories in kcal, protein, carbs, fat and fiber in grams.
+
     Use null when an estimate is unavailable.
 
-    Provide a short dish name as image_query,
-    suitable for searching food photographs.
+    For image_query, provide a short, common dish name
+    suitable for searching photographs of the prepared food.
+
+    Examples:
+    Tomato rice
+    Tomato onion salad
+    Vegetable soup
+    Masala dosa
 
     Do not generate image URLs.
     """
@@ -144,7 +287,10 @@ def generate_recipes(data: RecommendationRequest):
     try:
 
         response = client.models.generate_content(
-            model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            model=os.getenv(
+                "GEMINI_MODEL",
+                "gemini-3.5-flash-lite"
+            ),
             contents=prompt,
             config={
                 "response_mime_type": "application/json",
@@ -159,6 +305,7 @@ def generate_recipes(data: RecommendationRequest):
         result["recipes"] = result["recipes"][:3]
 
         for recipe in result["recipes"]:
+
             recipe.update(
                 find_recipe_photo(recipe["image_query"])
             )

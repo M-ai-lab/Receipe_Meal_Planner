@@ -368,7 +368,7 @@ function recipeImageCredit(recipe) {
                 ${e(credit.licenseVersion || "")}
             </a>
 
-            · Openverse
+            · ${e(credit.provider || "Openverse")}
         </small>
     `;
 }
@@ -976,6 +976,9 @@ const rankMealMateRecipes = (() => {
 // ==================== RECOMMENDATION HISTORY ====================
 
 function recommendationHeading() {
+        if (currentAIResults()) {
+        return "✨ AI Recipe Recommendations";
+    }
 
     return ui.query.trim() ||
         ui.category !== 'All' ||
@@ -1013,18 +1016,42 @@ function recordRecipeView(id) {
 
 
 // ==================== SEARCH AND AI INTEGRATION ====================
+function aiSearchKey() {
+    return JSON.stringify([
+        firebaseAuth.currentUser?.uid,
+        ui.query,
+        ui.ingredients,
+        ui.category,
+        ui.filters,
+        ui.filtersApplied,
+        state.profile.diet,
+        state.profile.cuisines,
+        state.profile.allergies
+    ]);
+}
+
+function currentAIResults() {
+    return ui.aiResults?.key === aiSearchKey()
+        ? ui.aiResults
+        : null;
+}
+
 async function generateAIRecipes() {
 
-    if (!ui.ingredients.length && !ui.query.trim()) {
-        toast("Enter a recipe name or ingredients");
+    if (!ui.ingredients.length) {
+        toast("Please add ingredients");
         return;
     }
 
-    if (ui.aiLoading) return;
+    if (ui.aiLoading) {
+        toast("Generating recipes. Please wait...");
+        return;
+    }
 
     ui.aiLoading = true;
+    const key = aiSearchKey();
 
-    toast("Generating AI recipes. Please wait...");
+    toast("Generating AI recipes...");
 
     try {
 
@@ -1045,91 +1072,158 @@ async function generateAIRecipes() {
             }
         );
 
-        modal(
+        if (!Array.isArray(data.recipes)) {
+            throw new Error("Invalid AI response");
+        }
 
-            "AI Recipe Recommendations",
+        if (key !== aiSearchKey()) return;
 
-            `<div style="max-height:65vh; overflow-y:auto;">
+        ui.aiResults = {
+            key,
+            recipes: data.recipes,
+            note: data.note || ""
+        };
 
-                ${data.note ? `<p>${e(data.note)}</p>` : ''}
-
-                ${data.recipes.map(r => `
-
-                    <article class="card">
-
-                        ${photo(r.name, 'detail',
-                            r.photo || fallbackPhoto)}
-
-                        ${recipeImageCredit(r)}
-
-                        <h2>${e(r.name)}</h2>
-
-                        <p>${e(r.description)}</p>
-
-                        <p class="muted">
-                            ${r.time} min ·
-                            ${r.servings} servings ·
-                            ${e(r.difficulty)}
-                        </p>
-
-                        <h3>Ingredients</h3>
-
-                        <ul>
-                            ${r.ingredients.map(i =>
-                                `<li>${e(i)}</li>`
-                            ).join('')}
-                        </ul>
-
-                        <h3>Preparation steps</h3>
-
-                        <ol>
-                            ${r.steps.map(s =>
-                                `<li>${e(s)}</li>`
-                            ).join('')}
-                        </ol>
-
-                        <h3>Estimated nutrition per serving</h3>
-
-                        <div class="lines">
-
-                            <p>Calories: ${e(r.nutrition.calories ?? 'Not available')} kcal</p>
-
-                            <p>Protein: ${e(r.nutrition.protein ?? 'Not available')} g</p>
-
-                            <p>Carbohydrates: ${e(r.nutrition.carbs ?? 'Not available')} g</p>
-
-                            <p>Fat: ${e(r.nutrition.fat ?? 'Not available')} g</p>
-
-                            <p>Fiber: ${e(r.nutrition.fiber ?? 'Not available')} g</p>
-
-                        </div>
-
-                    </article>
-
-                `).join('')}
-
-                <p class="muted">
-                    Photos are illustrative. Nutrition values are AI
-                    estimates. Check ingredients and allergens independently.
-                </p>
-
-            </div>`,
-
-            () => {},
-            "Close"
-
-        );
+        if (route() === "discover") {
+            render();
+            toast(`${data.recipes.length} recipes found`);
+        }
 
     } catch (error) {
-
         toast(error.message);
-
     } finally {
-
         ui.aiLoading = false;
+    }
+}
 
+function aiRecipeCards(result) {
+
+    const cards = result.recipes.map((r, i) => `
+
+        <article class="card recipe-card">
+
+            <a href="#/ai-recipe/${i}">
+                ${photo(r.name, "", r.photo || fallbackPhoto)}
+            </a>
+
+            ${recipeImageCredit(r)}
+
+            <h3>
+                <a href="#/ai-recipe/${i}">
+                    ${e(r.name)}
+                </a>
+            </h3>
+
+            <p class="muted">
+                ${e(r.time)} min · ${e(r.difficulty)}
+                · ${e(r.nutrition?.calories ?? "Unknown")} kcal
+            </p>
+
+            <a class="btn primary full"
+               href="#/ai-recipe/${i}">
+                View Recipe
+            </a>
+
+        </article>
+
+    `).join("");
+
+    const content = cards || `
+        <div class="empty">
+            ${e(result.note || "No suitable recipes found")}
+        </div>
+    `;
+
+    return {
+        desktop: content,
+        mobile: content
+    };
+}
+
+function aiRecipeDetail(index) {
+
+    const result = currentAIResults();
+    const r = result?.recipes[index];
+
+    if (!r) {
+        return page(`
+            <p>Recommendation unavailable.</p>
+            <a href="#/discover">Back to Discover</a>
+        `);
     }
 
+    const n = r.nutrition || {};
+
+    return page(`
+
+        <a href="#/discover">← Back to Discover</a>
+
+        ${head(
+            r.name,
+            `${r.time} min · ${r.servings} servings · ${r.difficulty}`
+        )}
+
+        <div class="grid details-grid">
+
+            <section class="stack">
+
+                ${photo(r.name, "detail", r.photo || fallbackPhoto)}
+                ${recipeImageCredit(r)}
+
+                <article class="card">
+
+                    <h3>About this recipe</h3>
+                    <p>${e(r.description)}</p>
+
+                    <h3>Preparation steps</h3>
+
+                    <ol>
+                        ${(r.steps || []).map(s =>
+                            `<li>${e(s)}</li>`
+                        ).join("")}
+                    </ol>
+
+                </article>
+
+            </section>
+
+            <section class="stack">
+
+                <article class="card">
+                    <h3>Ingredients</h3>
+
+                    <ul>
+                        ${(r.ingredients || []).map(i =>
+                            `<li>${e(i)}</li>`
+                        ).join("")}
+                    </ul>
+
+                </article>
+
+                <article class="card">
+                    <h3>Estimated nutrition per serving</h3>
+
+                    <p>Calories: ${e(n.calories ?? "Unknown")} kcal</p>
+                    <p>Protein: ${e(n.protein ?? "Unknown")} g</p>
+                    <p>Carbohydrates: ${e(n.carbs ?? "Unknown")} g</p>
+                    <p>Fat: ${e(n.fat ?? "Unknown")} g</p>
+                    <p>Fiber: ${e(n.fiber ?? "Unknown")} g</p>
+
+                </article>
+
+                <p class="muted">${e(result.note)}</p>
+
+                <p class="muted">
+                    AI-generated recipe. Nutrition values are
+                    estimates. Check ingredients and allergens
+                    before cooking.
+                </p>
+
+            </section>
+
+        </div>
+
+    `);
 }
 function matches() {
 
@@ -1294,7 +1388,11 @@ if (ui.ingredientSearch && Array.isArray(ui.aiRecipeIds)) {
 // ==================== DISCOVER PAGE ====================
 
 function discoverCards() {
+        const ai = currentAIResults();
 
+    if (ai) {
+        return aiRecipeCards(ai);
+    }
     const list = matches();
 
     const desktop = list.length
@@ -2651,7 +2749,13 @@ if (!state.adminStats) {
     loadAdminData();
 }
 
-    } else if (p.startsWith('recipe/')) {
+    } else if (p.startsWith('ai-recipe/')) {
+
+    app.innerHTML = aiRecipeDetail(
+        Number(p.split('/')[1])
+    );
+
+} else if (p.startsWith('recipe/')) {
 
         const id = p.split('/')[1];
 
